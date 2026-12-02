@@ -13,6 +13,7 @@ build something small and real, and explain it clearly.
 | 1 | `dna_toolkit.py` | Basic DNA sequence analysis: base counts, GC content, transcription to mRNA, reverse complement |
 | 2 | `iris_exploration.py` | Exploring biology's classic Iris dataset with Pandas: per-species means, feature separation, correlation, scatter plot |
 | 3 | `protein_analysis.py` | Amino-acid composition of real human insulin (UniProt P01308): counts, chemical groups, molecular weight, disulfide bonds |
+| 4 | `growth_curve.py` | Bacterial growth curve: doubling time from the log phase, logistic model with carrying capacity, chart |
 
 ## Why GC content?
 
@@ -52,6 +53,23 @@ in insulin at all — a small protein, but not a typical one.
 
 ```bash
 python protein_analysis.py
+```
+
+## Day 4 — Bacterial growth: two phases, two models
+
+Using **sample (simulated) OD600 readings** of an E. coli culture over
+6 hours, the log phase fits an exponential model almost perfectly
+(**R² = 0.9994**) with a **doubling time of ~42 minutes**. But the
+exponential curve overshoots badly after hour 3 — real cultures run out
+of food and plateau. A logistic model (carrying capacity **K = 1.50
+OD600**, growth rate **r = 1.18/hour**) fits the whole curve: the
+culture grows 30× from its starting density and then levels off. The
+lesson: pick the model that matches the phase you are actually in.
+Running the script also saves a chart (`growth_curve.png`) showing the
+data, both models, and the log-phase window used for the fit.
+
+```bash
+python growth_curve.py
 ```
 
 ## Run it
