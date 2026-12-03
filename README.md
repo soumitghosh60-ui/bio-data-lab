@@ -14,6 +14,7 @@ build something small and real, and explain it clearly.
 | 2 | `iris_exploration.py` | Exploring biology's classic Iris dataset with Pandas: per-species means, feature separation, correlation, scatter plot |
 | 3 | `protein_analysis.py` | Amino-acid composition of real human insulin (UniProt P01308): counts, chemical groups, molecular weight, disulfide bonds |
 | 4 | `growth_curve.py` | Bacterial growth curve: doubling time from the log phase, logistic model with carrying capacity, chart |
+| 5 | `numpy_measurements.py` | NumPy statistics on leaf-length measurements (sample data): descriptive stats, coefficient of variation, z-scores, Cohen's d, box plot |
 
 ## Why GC content?
 
@@ -70,6 +71,31 @@ data, both models, and the log-phase window used for the fit.
 
 ```bash
 python growth_curve.py
+```
+
+## Day 5 — Leaf lengths: the difference is bigger than the noise
+
+Using **sample (simulated) leaf-length measurements** — 30 sun leaves and
+30 shade leaves — NumPy gives a full descriptive picture in a few lines.
+Sun leaves average **8.37 cm** (median 8.35, SD 0.53); shade leaves
+average **11.49 cm** (median 11.50, SD 0.64). The shade leaves are
+**3.12 cm longer** on average, and the standardised difference is
+**Cohen's d = 5.29** — far past the usual "large" mark of 0.8, so the
+groups barely overlap at all (sun max 9.3 cm, shade min 10.4 cm).
+That is what real shade leaves do — they grow larger to catch more
+light — but remember this is sample data: the effect size here is a
+property of the numbers I made up, not a biological finding.
+
+Two checks worth keeping: the coefficient of variation is similar in
+both groups (6.4% sun, 5.6% shade), so one group is not wildly more
+variable than the other; and mean ≈ median inside each group, so no
+single outlier is dragging either average. The most unusual leaf in
+the whole sample is a 12.6 cm shade leaf, only z = +1.59 — nothing
+suspicious. Running the script also saves a box plot
+(`leaf_length_boxplot.png`) of the two groups.
+
+```bash
+python numpy_measurements.py
 ```
 
 ## Run it
