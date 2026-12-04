@@ -15,6 +15,7 @@ build something small and real, and explain it clearly.
 | 3 | `protein_analysis.py` | Amino-acid composition of real human insulin (UniProt P01308): counts, chemical groups, molecular weight, disulfide bonds |
 | 4 | `growth_curve.py` | Bacterial growth curve: doubling time from the log phase, logistic model with carrying capacity, chart |
 | 5 | `numpy_measurements.py` | NumPy statistics on leaf-length measurements (sample data): descriptive stats, coefficient of variation, z-scores, Cohen's d, box plot |
+| 6 | `punnett.py` | Mendelian genetics: Punnett squares (monohybrid 3:1, dihybrid 9:3:3:1) + a 10,000-offspring simulator with a chi-square check |
 
 ## Why GC content?
 
@@ -96,6 +97,28 @@ suspicious. Running the script also saves a box plot
 
 ```bash
 python numpy_measurements.py
+```
+
+## Day 6 — Mendel's ratios are probability, not destiny
+
+A Punnett square for a **Tt × Tt** cross (pea plant height) gives the
+classic **3:1** — 75% tall, 25% dwarf — and the dihybrid **RrYy × RrYy**
+cross (seed shape + colour) gives the famous **9:3:3:1**: 56.2% round
+yellow, 18.8% round green, 18.8% wrinkled yellow, 6.2% wrinkled green.
+Simulating **10,000 random offspring** of the dihybrid cross lands
+almost exactly on those ratios — 56.13%, 19.03%, 18.38% and 6.46% —
+with **chi-square = 1.88** on 3 degrees of freedom, well under the 5%
+critical value of 7.81. The simulation agrees with Mendel because
+random allele choice *is* the mechanism behind the ratio.
+
+But the same cross with only **16 offspring** came out 93.8% round
+yellow and 0% for two classes — Mendel's ratios describe a population,
+not a single family. That is the same lesson as in statistics: a small
+sample can look nothing like the true probability, and a chi-square
+check tells you whether the gap is just noise.
+
+```bash
+python punnett.py
 ```
 
 ## Run it
