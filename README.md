@@ -16,6 +16,7 @@ build something small and real, and explain it clearly.
 | 4 | `growth_curve.py` | Bacterial growth curve: doubling time from the log phase, logistic model with carrying capacity, chart |
 | 5 | `numpy_measurements.py` | NumPy statistics on leaf-length measurements (sample data): descriptive stats, coefficient of variation, z-scores, Cohen's d, box plot |
 | 6 | `punnett.py` | Mendelian genetics: Punnett squares (monohybrid 3:1, dihybrid 9:3:3:1) + a 10,000-offspring simulator with a chi-square check |
+| 7 | Week 1 recap | Summary of Days 1–6: the numbers, and the five lessons the week taught me |
 
 ## Why GC content?
 
@@ -120,6 +121,50 @@ check tells you whether the gap is just noise.
 ```bash
 python punnett.py
 ```
+
+## Day 7 — Week 1 recap: six small projects, one pattern
+
+Week 1 is done — six projects, one script a day, all tested and run
+locally before posting. Here is what the week actually built, and what
+each project taught me.
+
+| Day | Project | The one number to remember |
+|-----|---------|----------------------------|
+| 1 | DNA toolkit | A 60-base insulin fragment is 71.67% GC |
+| 2 | Iris exploration | Petal length alone separates setosa with zero overlap |
+| 3 | Insulin composition | 51 amino acids, 6 cysteines = 3 disulfide bonds |
+| 4 | Bacterial growth | Doubling time ~42 min; logistic K = 1.50 OD600 |
+| 5 | Leaf measurements | Shade leaves 3.12 cm longer; Cohen's d = 5.29 |
+| 6 | Punnett squares | 10,000 simulated offspring match 9:3:3:1 (chi-square 1.88) |
+
+**What I learned this week**
+
+1. **A sequence is data.** DNA and protein sequences are just strings
+   with structure — count the letters, and real biology (GC content,
+   disulfide bonds) falls out of the counts. That is the whole premise
+   of bioinformatics, and it works with a few dozen lines of Python.
+2. **Check the model against the phase.** The exponential growth model
+   fit the log phase almost perfectly (R² = 0.9994) and failed
+   completely after hour 3. A model is only as good as the conditions
+   it was built for — in biology and in statistics.
+3. **Effect size beats a p-value.** The leaf-length gap (Cohen's d =
+   5.29) says more in one number than any significance test could:
+   the two groups barely overlap. But the data was simulated, so the
+   lesson is about the method, not about real leaves — honest labels
+   matter.
+4. **Ratios are probability, not destiny.** Mendel's 9:3:3:1 showed up
+   cleanly at n = 10,000 and vanished at n = 16. Small samples lie;
+   the chi-square test is how you tell a lie from a real deviation.
+   The same idea — validation before belief — is what I carry into
+   every competition model I build.
+5. **A full working pipeline beats a clever fragment.** Each script
+   runs end-to-end: data in, numbers out, chart saved, conclusion
+   written. That discipline (baseline → analysis → validation →
+   conclusion) is the same shape I use for real data-science work.
+
+**Week 2 starts tomorrow:** data cleaning, enzyme kinetics, Iris
+visuals, Hardy–Weinberg, and a pairwise alignment — the bioinformatics
+arc continues from sequences toward real algorithms.
 
 ## Run it
 
