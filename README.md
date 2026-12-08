@@ -17,6 +17,7 @@ build something small and real, and explain it clearly.
 | 5 | `numpy_measurements.py` | NumPy statistics on leaf-length measurements (sample data): descriptive stats, coefficient of variation, z-scores, Cohen's d, box plot |
 | 6 | `punnett.py` | Mendelian genetics: Punnett squares (monohybrid 3:1, dihybrid 9:3:3:1) + a 10,000-offspring simulator with a chi-square check |
 | 7 | Week 1 recap | Summary of Days 1–6: the numbers, and the five lessons the week taught me |
+| 8 | `data_cleaning.py` | Cleaning a messy species-observation CSV (sample data): 20 rows in, 12 clean rows out — standardised names, parsed dates, dropped bad counts and duplicates |
 
 ## Why GC content?
 
@@ -165,6 +166,42 @@ each project taught me.
 **Week 2 starts tomorrow:** data cleaning, enzyme kinetics, Iris
 visuals, Hardy–Weinberg, and a pairwise alignment — the bioinformatics
 arc continues from sequences toward real algorithms.
+
+## Day 8 — Data cleaning: 40% of the rows were not data
+
+Field biology data is messy, and this is **sample (simulated) data** —
+20 species observations written the way tired observers actually
+write them: the same bird as *Passer domesticus*, *House Sparrow*,
+*P. domesticus* and *passer domesticus*; dates as `2026-03-01`,
+`01/03/2026` and `Mar 2 2026`; counts as `9 birds`, `four`, `-2`, or
+blank; and five rows that are the same sighting entered twice.
+
+The script generates the messy CSV, then cleans it with pandas:
+
+- **Species names** standardised through a mapping table — 4 species,
+  one canonical scientific name each.
+- **Dates** parsed with `format="mixed"` and `dayfirst=True`. Both
+  flags matter: without `format="mixed"`, pandas infers one format
+  for the whole column and silently turns the other formats into
+  missing values; without `dayfirst=True`, `01/03/2026` is read as
+  3 January instead of 1 March — a silently wrong date, worse than a
+  missing one.
+- **Counts** extracted with a regex (`9 birds` → 9); counts that are
+  missing, word-only (`four`) or negative (`-2`) are dropped, not
+  guessed — guessing is how bad data survives.
+- **Duplicates** removed on date + species + location: the same
+  sighting entered twice is one sighting.
+
+The result: **20 rows in, 12 rows out (60% kept)** — 3 dropped for
+bad counts, 5 as duplicates, 0 for bad dates. The clean file holds
+**95 birds**: house sparrow 52, great tit 27, blackbird 10, robin 6.
+The lesson from McKinney's *Python for Data Analysis*: most of real
+data science is data wrangling — and the dangerous errors are the
+silent ones, where a value looks fine but means the wrong thing.
+
+```bash
+python data_cleaning.py
+```
 
 ## Run it
 
