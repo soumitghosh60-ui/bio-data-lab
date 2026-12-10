@@ -18,6 +18,7 @@ build something small and real, and explain it clearly.
 | 6 | `punnett.py` | Mendelian genetics: Punnett squares (monohybrid 3:1, dihybrid 9:3:3:1) + a 10,000-offspring simulator with a chi-square check |
 | 7 | Week 1 recap | Summary of Days 1–6: the numbers, and the five lessons the week taught me |
 | 8 | `data_cleaning.py` | Cleaning a messy species-observation CSV (sample data): 20 rows in, 12 clean rows out — standardised names, parsed dates, dropped bad counts and duplicates |
+| 9 | `enzyme_kinetics.py` | Enzyme kinetics: fitting Vmax and Km to a Michaelis–Menten curve (sample data) and why the Lineweaver–Burk plot is a trap |
 
 ## Why GC content?
 
@@ -201,6 +202,36 @@ silent ones, where a value looks fine but means the wrong thing.
 
 ```bash
 python data_cleaning.py
+```
+
+## Day 9 — Enzyme kinetics: Vmax and Km from a curve, not a straight line
+
+An enzyme's rate follows the Michaelis–Menten law, **v = Vmax·[S] /
+(Km + [S])**. Using **sample (simulated) data** — 12 substrate
+concentrations with rates generated from true values Vmax = 100
+µmol/min and Km = 1.0 mM, plus a little measurement noise — a
+least-squares fit recovers **Vmax = 100.56 ± 0.47 µmol/min** and
+**Km = 1.015 ± 0.015 mM**, with **R² = 0.9997**. The fit is essentially
+exact because the noise is small; the standard errors come straight
+from the fit's covariance matrix, so the script reports the
+uncertainty, not just the point estimate. At [S] = Km the enzyme runs
+at exactly half its maximum rate, and at 10 mM it is already at 91%
+of Vmax — past Km, more substrate buys almost nothing.
+
+The classic textbook method, the **Lineweaver–Burk plot** (1/v against
+1/[S]), gives a noticeably worse answer from the same data: Vmax =
+96.56, Km = 0.929 mM. The reason is a statistics lesson, not a
+biology one: taking reciprocals stretches the small-rate points, which
+are the noisiest, into the largest values on the plot, so they pull
+the line hardest. The old method is fine for sketching on a whiteboard,
+but for real estimates you fit the curve directly — the same "fit the
+model that matches the data" lesson as Day 4's growth curve, now with
+error bars attached. Running the script also saves a chart
+(`enzyme_kinetics.png`) of the data, the fitted curve, and the Vmax
+and Km markers.
+
+```bash
+python enzyme_kinetics.py
 ```
 
 ## Run it
