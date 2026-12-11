@@ -19,6 +19,7 @@ build something small and real, and explain it clearly.
 | 7 | Week 1 recap | Summary of Days 1–6: the numbers, and the five lessons the week taught me |
 | 8 | `data_cleaning.py` | Cleaning a messy species-observation CSV (sample data): 20 rows in, 12 clean rows out — standardised names, parsed dates, dropped bad counts and duplicates |
 | 9 | `enzyme_kinetics.py` | Enzyme kinetics: fitting Vmax and Km to a Michaelis–Menten curve (sample data) and why the Lineweaver–Burk plot is a trap |
+| 10 | `iris_visuals.py` | Seaborn visual exploration of Iris: pair plot, violin distributions, correlation heatmap — and why pooled correlations can lie |
 
 ## Why GC content?
 
@@ -232,6 +233,43 @@ and Km markers.
 
 ```bash
 python enzyme_kinetics.py
+```
+
+## Day 10 — Iris, seen properly: three charts, three arguments
+
+Day 2 explored Iris with numbers. This is the same dataset, looked at
+with pictures — three Seaborn charts, each arguing one point (a chart
+should argue something, not just display numbers).
+
+**1. The pair plot** — every measurement against every other, one dot
+per flower, coloured by species. The petal panels show three clouds
+that barely touch; the sepal panels show all three colours piled on
+top of each other. Petals classify; sepals mostly do not.
+
+**2. The violin plots** — the full distribution of each measurement
+per species. Setosa's petal-length violin (1.0–1.9 cm) never touches
+the others (from 3.0 cm up). But versicolor and virginica overlap on
+every single feature — their violins always share a range, which is
+why telling them apart needs more than one measurement.
+
+**3. The correlation heatmap** — and the trap it hides. Petal length
+and petal width correlate at **r = 0.96 overall**, but inside a single
+species the link is only **0.32–0.79**: most of that 0.96 is a species
+effect, because setosa flowers are small in both and virginica large
+in both. Sepal width shows the trap from the other side — it
+correlates **negatively** with petal length overall (**r = −0.43**),
+yet **positively** inside every species (**r = 0.18–0.56**): setosa
+has wide sepals but tiny petals, virginica narrow sepals but long
+petals, so pooling the species reverses the trend. The lesson, from
+Knaflic's *Storytelling with Data* and the learning notes: a
+correlation computed across groups can look much stronger — or point
+the opposite way — than the relationship inside any one group, so
+always check whether a grouping variable is doing the work. Running
+the script also saves the three charts (`iris_pairplot.png`,
+`iris_distributions.png`, `iris_correlation_heatmap.png`).
+
+```bash
+python iris_visuals.py
 ```
 
 ## Run it
