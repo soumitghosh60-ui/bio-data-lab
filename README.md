@@ -20,6 +20,7 @@ build something small and real, and explain it clearly.
 | 8 | `data_cleaning.py` | Cleaning a messy species-observation CSV (sample data): 20 rows in, 12 clean rows out — standardised names, parsed dates, dropped bad counts and duplicates |
 | 9 | `enzyme_kinetics.py` | Enzyme kinetics: fitting Vmax and Km to a Michaelis–Menten curve (sample data) and why the Lineweaver–Burk plot is a trap |
 | 10 | `iris_visuals.py` | Seaborn visual exploration of Iris: pair plot, violin distributions, correlation heatmap — and why pooled correlations can lie |
+| 11 | `hardy_weinberg.py` | Population genetics simulator: Hardy–Weinberg equilibrium in one generation, genetic drift in small vs large populations, and why harmful recessive alleles hide |
 
 ## Why GC content?
 
@@ -270,6 +271,48 @@ the script also saves the three charts (`iris_pairplot.png`,
 
 ```bash
 python iris_visuals.py
+```
+
+## Day 11 — Hardy–Weinberg: equilibrium, drift, and the hiding allele
+
+Day 6 was Mendel inside one family. This is Mendel's alleles inside a
+whole population — three simulated experiments (sample data, labelled
+as such).
+
+**1. Equilibrium takes one generation.** Start with genotype
+frequencies far from Hardy–Weinberg proportions (AA = 0.60, Aa = 0.10,
+aa = 0.30, so p = 0.65). One generation of random mating puts the
+genotypes exactly at **p² = 0.423, 2pq = 0.455, q² = 0.122** — and
+there they stay. The allele frequency p never moves: mating shuffles
+alleles into genotypes, it does not create or destroy them. That is
+the real content of Hardy–Weinberg — evolution needs a force that
+changes p, and random mating is not one.
+
+**2. Drift is that force in small populations.** In a Wright–Fisher
+simulation (200 populations, 50 generations, p starting at 0.5), a
+population of **N = 20** ends with p spread at SD = 0.44, and **66% of
+the populations have fixed or lost the allele entirely** — by pure
+chance, with no selection at all. At **N = 1000** the spread is only
+SD = 0.08 and nothing fixes. The mean stays at 0.5 in both cases:
+drift has no direction, only variance, and that variance grows as
+p(1−p)/2N per generation — 50× faster at N = 20. This is the same
+small-sample lesson as Day 6's 16 offspring, now with evolutionary
+consequences: a tiny population can lose an allele selection never
+touched.
+
+**3. A harmful recessive allele hides.** With fitnesses AA = Aa = 1.0
+and aa = 0.8 (s = 0.2), the recessive allele frequency falls from
+q = 0.500 to 0.303 in 10 generations — then crawls, reaching only
+**q = 0.098 after 50 generations**. The reason: at q = 0.1, **90% of
+all a alleles sit in heterozygotes**, where selection cannot see them;
+at q = 0.01 it is 99%. That is why recessive disease alleles persist
+in real populations — 1 in 10,000 people affected (q²), but ~1 in 50
+carriers holding almost all the copies. Running the script also saves
+a three-panel chart (`hardy_weinberg.png`): drift paths at both
+population sizes, and the slow selection curve.
+
+```bash
+python hardy_weinberg.py
 ```
 
 ## Run it
