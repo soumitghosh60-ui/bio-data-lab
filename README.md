@@ -315,6 +315,43 @@ population sizes, and the slow selection curve.
 python hardy_weinberg.py
 ```
 
+## Day 12 — Plant growth: the average effect that is wrong twice
+
+An end-to-end mini analysis — question → data → chart → statistics →
+conclusion. **Question:** does fertiliser help seedlings equally in low
+and high light? **Data:** sample (simulated, labelled as such) — 80
+seedlings in a balanced 2×2 experiment, light (low/high) × fertiliser
+(none/added), 20 plants per cell, height after 4 weeks. The true means
+built into the simulation are 18.0, 19.5, 24.0 and 32.0 cm: fertiliser
+is meant to help a little in low light (+1.5 cm) and a lot in high
+light (+8.0 cm), because when light is the limiting factor, extra
+nutrients have nothing to work with (Liebig's law of the minimum).
+
+The recovered cell means are 18.57, 18.92, 25.30 and 31.25 cm, so the
+estimated fertiliser effect is **+0.35 cm in low light** but
+**+5.95 cm in high light**. The gap between those two effects — the
+**interaction contrast, +5.60 cm (SE 1.21, 95% CI [+3.19, +8.02],
+p = 1.5×10⁻⁵)** — is the real finding. The script builds the two-way
+ANOVA table from scratch (no statsmodels): light F = 247.85,
+fertiliser F = 27.04, interaction F = 21.42 on 76 residual degrees of
+freedom — and as a built-in sanity check, the interaction F equals the
+square of the contrast's t statistic (4.63² ≈ 21.4), as it must.
+
+The trap this day exists to show: pool both light levels and
+fertiliser "adds **+3.15 cm** on average" — a number that is true on
+average and wrong in both conditions, too optimistic for a shaded bed
+and too pessimistic for a sunny one. It is Day 10's grouping trap in
+experimental form: when an effect depends on another variable, the
+pooled average is not a summary, it is a distortion. Report the effect
+per condition. Running the script also saves a chart
+(`plant_growth_analysis.png`): an interaction plot — the non-parallel
+lines *are* the interaction — beside every individual seedling, so the
+means never float free of the plants behind them.
+
+```bash
+python plant_growth_analysis.py
+```
+
 ## Run it
 
 ```bash
