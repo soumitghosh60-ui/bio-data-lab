@@ -21,6 +21,8 @@ build something small and real, and explain it clearly.
 | 9 | `enzyme_kinetics.py` | Enzyme kinetics: fitting Vmax and Km to a Michaelis–Menten curve (sample data) and why the Lineweaver–Burk plot is a trap |
 | 10 | `iris_visuals.py` | Seaborn visual exploration of Iris: pair plot, violin distributions, correlation heatmap — and why pooled correlations can lie |
 | 11 | `hardy_weinberg.py` | Population genetics simulator: Hardy–Weinberg equilibrium in one generation, genetic drift in small vs large populations, and why harmful recessive alleles hide |
+| 12 | `plant_growth_analysis.py` | End-to-end mini analysis (sample data): does fertiliser help equally in low and high light? Interaction contrast, two-way ANOVA from scratch, and why the pooled average misleads |
+| 13 | `sequence_alignment.py` | Needleman–Wunsch global alignment from scratch: human vs bovine insulin, a simulated deletion, and a shuffled-sequence control |
 
 ## Why GC content?
 
@@ -350,6 +352,54 @@ means never float free of the plants behind them.
 
 ```bash
 python plant_growth_analysis.py
+```
+
+## Day 13 — Sequence alignment: one gap is the truth
+
+Day 3 counted insulin's amino acids. Counting cannot say *where* two
+sequences differ — or whether a difference is one mutation or
+everything after it shifting. That is alignment's job, and it is the
+workhorse of bioinformatics: BLAST is, at heart, alignment plus
+statistics. This script builds the original global aligner,
+**Needleman–Wunsch (1970)**, from scratch: a score table where each
+cell takes the best of diagonal (match/mismatch), up (gap), or left
+(gap), then a traceback recovers the alignment. Scoring is stated
+openly — match +2, mismatch −1, gap −2 — because it is a modelling
+choice, not a fact of nature (real protein work uses BLOSUM62, which
+rewards chemically similar residues; the mechanics are identical).
+Two built-in invariants guard the code: removing the gaps must give
+back the original sequences, and the alignment's columns must sum to
+the table's final score.
+
+**1. Real relatives.** Human vs bovine insulin A chain (21 amino
+acids each) aligns with **no gaps, 19/21 identical (90.5%), score
+36** — the only differences are position 8 (Thr→Ala) and position 10
+(Ile→Val). Close evolution, clean alignment.
+
+**2. The deletion trap.** Remove one residue (Ser9, a simulated
+mutant) and compare position-by-position with no gaps allowed: only
+**8/20 identical (40%)** — the sequence looks heavily mutated,
+because every residue after the deletion is compared against the
+wrong partner. Needleman–Wunsch inserts **one gap** and recovers the
+truth: **20/21 identical (95.2%), score 38**. One deletion is not a
+dozen mismatches; without gaps, you cannot tell the difference. The
+gap penalty is worth interrogating too: at −1, −2, −5 or −10 the
+algorithm still chooses exactly one gap here — the conclusion is
+robust even though the reported score moves (39 down to 30), which is
+why scores are only comparable within one scoring scheme.
+
+**3. The shuffled control.** Shuffle insulin A's amino acids (same
+composition, destroyed order) and the score collapses to **−15**,
+even though the aligner spends six gaps trying to rescue matches.
+One shuffle is an anecdote, so the script runs 200: mean score
+**−8.21 (SD 4.18)**, best of 200 only 6 — bovine insulin's 36 sits
+**10.6 standard deviations above that null**. Composition earns
+almost nothing; order is the signal. That control is what turns "the
+score is high" into "the similarity is real" — the same discipline
+as a baseline in a competition model, applied to a sequence.
+
+```bash
+python sequence_alignment.py
 ```
 
 ## Run it
