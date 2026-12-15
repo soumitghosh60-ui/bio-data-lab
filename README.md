@@ -23,6 +23,7 @@ build something small and real, and explain it clearly.
 | 11 | `hardy_weinberg.py` | Population genetics simulator: Hardy–Weinberg equilibrium in one generation, genetic drift in small vs large populations, and why harmful recessive alleles hide |
 | 12 | `plant_growth_analysis.py` | End-to-end mini analysis (sample data): does fertiliser help equally in low and high light? Interaction contrast, two-way ANOVA from scratch, and why the pooled average misleads |
 | 13 | `sequence_alignment.py` | Needleman–Wunsch global alignment from scratch: human vs bovine insulin, a simulated deletion, and a shuffled-sequence control |
+| 14 | Week 2 recap | Summary of Days 8–13: messy data, honest fits, grouping traps, drift, interactions and alignment |
 
 ## Why GC content?
 
@@ -401,6 +402,50 @@ as a baseline in a competition model, applied to a sequence.
 ```bash
 python sequence_alignment.py
 ```
+
+## Day 14 — Week 2 recap: from counting letters to asking better questions
+
+Two weeks in: **12 working scripts and 2 weekly recaps**, one post a
+day, every script tested locally before it was pushed. Week 1 counted
+things — bases, amino acids, offspring. Week 2 was about what can go
+wrong between the data and the conclusion.
+
+| Day | Project | The one number to remember |
+|-----|---------|----------------------------|
+| 8 | Data cleaning | 20 messy rows in, 12 clean rows out (60% kept) |
+| 9 | Enzyme kinetics | Vmax = 100.56 ± 0.47, Km = 1.015 ± 0.015 mM (true 100 / 1.0) |
+| 10 | Iris visuals | Sepal width vs petal length: r = −0.43 pooled, positive in every species |
+| 11 | Hardy–Weinberg | At N = 20, 66% of populations fixed or lost the allele by chance |
+| 12 | Plant growth | Fertiliser: +0.35 cm in low light, +5.95 cm in high light |
+| 13 | Sequence alignment | One gap turns 40% identity back into 95.2% |
+
+**What I learned this week**
+
+1. **The dangerous errors are silent.** A date parsed as 3 January
+   instead of 1 March, a correlation that flips sign when species are
+   pooled, a pooled "+3.15 cm average" fertiliser effect that is wrong
+   in both light conditions — none of these crash. They just quietly
+   mislead. Checking *how* a number was produced matters as much as
+   the number.
+2. **Fit the model that matches the data, and report uncertainty.**
+   Direct Michaelis–Menten fitting recovered Vmax and Km almost
+   exactly, with standard errors; the textbook Lineweaver–Burk
+   straight line did worse from the same data, because reciprocals
+   amplify the noisiest points.
+3. **Small populations and small samples obey the same maths.**
+   Genetic drift at N = 20 is Day 6's 16-offspring lesson with
+   evolutionary consequences: chance alone can erase an allele.
+4. **Controls turn a score into evidence.** A shuffled insulin chain
+   has identical composition and scores −15 against bovine insulin's
+   36 (10.6 SD above the shuffle null). Order is the signal — and
+   proving that took a control, not just a high score.
+5. **Build the algorithm once by hand.** Needleman–Wunsch from
+   scratch — score table, traceback, invariants — made alignment
+   stop being magic. That is the path from here: motifs, local
+   alignment, then profile models, one tested step at a time.
+
+**Next:** keep the daily rhythm — one small, real, tested project a
+day, sample data labelled honestly, weekly recap every seventh day.
 
 ## Run it
 
