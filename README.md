@@ -24,6 +24,7 @@ build something small and real, and explain it clearly.
 | 12 | `plant_growth_analysis.py` | End-to-end mini analysis (sample data): does fertiliser help equally in low and high light? Interaction contrast, two-way ANOVA from scratch, and why the pooled average misleads |
 | 13 | `sequence_alignment.py` | Needleman–Wunsch global alignment from scratch: human vs bovine insulin, a simulated deletion, and a shuffled-sequence control |
 | 14 | Week 2 recap | Summary of Days 8–13: messy data, honest fits, grouping traps, drift, interactions and alignment |
+| 15 | `motif_finding.py` | Motif discovery from scratch (sample data): enriched k-mers, a position weight matrix refined by a scan–rebuild loop, and a shuffled-sequence control |
 
 ## Why GC content?
 
@@ -446,6 +447,55 @@ wrong between the data and the conclusion.
 
 **Next:** keep the daily rhythm — one small, real, tested project a
 day, sample data labelled honestly, weekly recap every seventh day.
+
+## Day 15 — Motif finding: the pattern is a distribution, not a string
+
+A transcription factor does not bind one exact DNA string — it binds
+a family of similar ones. This script discovers such a motif blind,
+on **sample (simulated) data**: 50 promoter-like sequences of 100
+bases, each with one planted 8-base site drawn from a known position
+weight matrix (PWM), consensus `TATAAATA` — a TATA-box-like pattern
+where some positions are strict and some are sloppy. The planted
+positions are never used until the final check.
+
+**1. Enrichment finds the seed.** Counting every 6-mer and comparing
+with what base composition alone predicts, the top hits are pieces
+of the planted consensus: `ATAAAT` appears **21 times against 4.2
+expected** (excess +16.8), followed by `TATAAA` and `TAAATA`. The
+ranking uses excess count, not a z-score — a z-score promotes rare
+GC-rich k-mers whose expected count is a fraction of one, where a
+handful of chance hits looks like many standard deviations. (My
+first version made exactly that mistake on a smaller dataset and
+"discovered" `CCGGCG`.)
+
+**2. A PWM, refined by scanning.** Windows around the seed 6-mer
+build a first PWM; then the loop that real motif finders (MEME and
+friends) are built on: scan every sequence with the PWM, rebuild it
+from the best windows, repeat until stable (5 rounds here). Trying
+each offset of the seed inside the 8-wide window and keeping the
+alignment whose PWM carries the most information recovers the
+consensus **exactly: `TATAAATA`**, at **7.84 bits** total. The
+per-position information tells the real story — positions 3, 4 and 7
+carry 1.3–1.4 bits each (nearly always the same base), while the
+last position carries 0.16 bits (barely better than background).
+That is why a motif is a distribution: a strict string search would
+miss most real sites, and a loose one would drown in false hits.
+
+**3. Honest recovery, shuffled control.** Scanning back, the
+best-scoring window overlaps the planted site in **31 of 50**
+promoters (28 at the exact position) — not 50 of 50, and that gap
+is the truth about weak motifs: some planted sites mutated past
+recognition, and some random AT-rich windows outscore them. What
+proves the motif is real is the control: best-window scores average
+**8.07 bits on the real sequences vs 3.74 bits after shuffling**
+each sequence (same composition, destroyed order). The gap is the
+motif, not the AT-richness — Day 13's shuffled-insulin discipline,
+now applied to discovery instead of alignment.
+
+```bash
+python motif_finding.py
+```
+
 
 ## Run it
 
