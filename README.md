@@ -25,6 +25,7 @@ build something small and real, and explain it clearly.
 | 13 | `sequence_alignment.py` | Needleman–Wunsch global alignment from scratch: human vs bovine insulin, a simulated deletion, and a shuffled-sequence control |
 | 14 | Week 2 recap | Summary of Days 8–13: messy data, honest fits, grouping traps, drift, interactions and alignment |
 | 15 | `motif_finding.py` | Motif discovery from scratch (sample data): enriched k-mers, a position weight matrix refined by a scan–rebuild loop, and a shuffled-sequence control |
+| 16 | `local_alignment.py` | Smith–Waterman local alignment from scratch: a shared domain hidden in unrelated flanks (sample data), insulin again, and a shuffled control |
 
 ## Why GC content?
 
@@ -496,6 +497,52 @@ now applied to discovery instead of alignment.
 python motif_finding.py
 ```
 
+## Day 16 — Local alignment: ask where they match, not whether
+
+Day 13's Needleman–Wunsch aligns two sequences end to end. That is
+the right question for close relatives and the wrong one for proteins
+that share a single domain: forcing unrelated flanks into the
+alignment buries the real match under penalties. **Smith–Waterman
+(1981)** changes two things — no cell in the score table may go below
+zero, so a bad stretch can always be abandoned, and traceback starts
+at the highest cell anywhere and stops at zero. The answer is the
+best-matching *region*, wherever it sits. Same stated scoring as
+Day 13 (match +2, mismatch −1, gap −2), same invariants guarding the
+code: the ungapped strings must be the claimed regions of the
+originals, and the columns must sum to the table's best score.
+
+**1. A domain hidden in noise (sample data).** Two simulated
+140-residue proteins with unrelated flanks and one shared 30-residue
+domain — planted at A[41..70] and B[86..115], each copy mutated 15%
+from a common ancestor. Global alignment scores **−86** at 16.4%
+identity: read naively, these proteins are unrelated. Local alignment
+finds the domain blind, recovering **A[42..70] against B[87..115]**
+— 29 of the 30 planted residues in each protein, 19/29 identical
+(65.5%), score **28**. It trims the first residue of each copy
+because that column is a mismatch: the best local alignment is not
+obliged to include the whole domain, only the part that earns its
+place. That is the honest behaviour of the method, and worth seeing
+rather than smoothing over.
+
+**2. When local loses nothing.** Human vs bovine insulin A chain
+(real sequences, Day 13) gives local score **36** over the full
+21 residues — identical to the global result, because the whole
+chain is the best-matching region. Asking the local question costs
+nothing when the sequences really are homologous end to end.
+
+**3. The cherry-picking null.** Local alignment gets to choose its
+favourite region, so even nonsense earns a positive score: shuffling
+protein B 200 times (same composition, destroyed order) gives a mean
+best-local score of **6.63 (SD 0.94)**, best of 200 only 10. The real
+domain's 28 sits **22.8 SD above that null**. This is why Day 13's
+shuffled control matters even more here — a local score is never
+compared against zero, it is compared against what cherry-picking
+alone can produce. (Real tools like BLAST turn exactly this
+comparison into an E-value.)
+
+```bash
+python local_alignment.py
+```
 
 ## Run it
 
