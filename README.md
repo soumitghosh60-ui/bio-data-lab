@@ -26,6 +26,7 @@ build something small and real, and explain it clearly.
 | 14 | Week 2 recap | Summary of Days 8–13: messy data, honest fits, grouping traps, drift, interactions and alignment |
 | 15 | `motif_finding.py` | Motif discovery from scratch (sample data): enriched k-mers, a position weight matrix refined by a scan–rebuild loop, and a shuffled-sequence control |
 | 16 | `local_alignment.py` | Smith–Waterman local alignment from scratch: a shared domain hidden in unrelated flanks (sample data), insulin again, and a shuffled control |
+| 17 | `kmer_classifier.py` | k-mer Naive Bayes species classifier from scratch (sample data): GC-only baseline, k sweep, read-length decay, shuffled-sequence control |
 
 ## Why GC content?
 
@@ -542,6 +543,54 @@ comparison into an E-value.)
 
 ```bash
 python local_alignment.py
+```
+
+## Day 17 — k-mer classification: word frequencies beat composition
+
+Alignment compares two sequences directly. But given a short DNA read
+and a reference panel, there is a cheaper idea: chop sequences into
+overlapping words of length k (**k-mers**) and compare word
+frequencies — genomes have characteristic word usage. This script
+builds that classifier from scratch (multinomial Naive Bayes over
+k-mer counts, Laplace smoothing, strict train/test split) on
+**sample (simulated) data**: three fictional species, 150 train +
+150 test reads each, 300 bases per read. Species A and B are designed
+to be the hard case — identical GC content (**0.501 vs 0.502**) but
+different dinucleotide habits (A alternates purine/pyrimidine, B
+favours runs like `AAAA`); species C is GC-rich (0.597).
+
+**1. Baselines first.** Always guessing one species scores **33.3%**
+(chance). A GC-only classifier scores **62.0%** — it finds C (95%)
+but A and B collapse into each other (47% and 44%), exactly as
+designed. Any model that cannot beat 62% here has learned nothing.
+
+**2. k is the whole story.** Naive Bayes with k = 1 scores **63.1%** —
+single bases are just composition, GC in disguise. At **k = 2 it
+jumps to 99.6%**, because dinucleotides are where A and B actually
+differ. Larger k adds nothing here (k = 3: 99.3%, k = 6: 99.1% with
+a 4,096-word vocabulary): once the words capture the real signal,
+longer words only make the counts sparser. That trade-off — too small
+misses the signal, too large starves the counts — is why real tools
+tune k instead of maximising it.
+
+**3. Short reads, honest decay.** With k = 3, accuracy falls from
+**98.9% at 300 bases to 96.0% (150), 87.8% (75), 74.9% (40) and
+65.6% at 20 bases**. Fewer k-mers per read means noisier frequencies,
+so the same classifier quietly gets worse — read length is part of
+the method, not a detail.
+
+**4. The control.** Shuffling the bases inside each test read keeps
+GC content *exactly* the same but destroys every word of length ≥ 2.
+Accuracy collapses to **55.1%**, back near the GC-only level. The gap
+between 55% and 99% is the k-mer signal itself — Day 13's
+shuffled-control discipline, now for a classifier. (One trap found
+while building this: a shuffled-*label* control is misleading for
+Naive Bayes, because tiny random differences between scrambled
+classes get amplified into a near-perfect clustering with permuted
+labels, so its accuracy swings wildly instead of sitting at chance.)
+
+```bash
+python kmer_classifier.py
 ```
 
 ## Run it
