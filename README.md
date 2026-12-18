@@ -1,5 +1,7 @@
 # 🧬 Bio Data Lab
 
+By **Soumit Ghosh** · [![ORCID](https://img.shields.io/badge/ORCID-0009--0007--3998--7315-A6CE39?style=flat&logo=orcid&logoColor=white)](https://orcid.org/0009-0007-3998-7315)
+
 Small, consistent Python projects where **data science meets biology** —
 built one day at a time as I learn both fields.
 
