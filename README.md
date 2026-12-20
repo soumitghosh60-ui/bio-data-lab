@@ -29,6 +29,7 @@ build something small and real, and explain it clearly.
 | 15 | `motif_finding.py` | Motif discovery from scratch (sample data): enriched k-mers, a position weight matrix refined by a scan–rebuild loop, and a shuffled-sequence control |
 | 16 | `local_alignment.py` | Smith–Waterman local alignment from scratch: a shared domain hidden in unrelated flanks (sample data), insulin again, and a shuffled control |
 | 17 | `kmer_classifier.py` | k-mer Naive Bayes species classifier from scratch (sample data): GC-only baseline, k sweep, read-length decay, shuffled-sequence control |
+| 18 | `bioqc/` | FASTQ quality-control CLI tool from scratch (stdlib only): strict parser, Phred/Q20/Q30, GC, per-position quality, JSON report, 11 unit tests |
 
 ## Why GC content?
 
@@ -593,6 +594,53 @@ labels, so its accuracy swings wildly instead of sitting at chance.)
 
 ```bash
 python kmer_classifier.py
+```
+
+## Day 18 — bioqc: my first real tool, a FASTQ quality checker
+
+The first 17 days were scripts. Today the work changes shape: from
+small analyses toward the tools a bioinformatics job actually uses,
+starting with the first step of every sequencing workflow — quality
+control. Before any alignment or counting, someone has to answer:
+*are these reads good enough to trust?* FastQC is the standard tool,
+but I wanted to know what it computes, so `bioqc/` is my own small
+version, standard library only: a strict FASTQ parser (plain or
+gzipped), read lengths, GC content, Phred quality (mean plus the
+share of bases at Q20/Q30 or better), mean quality by position, a
+JSON report for pipelines, and 11 unit tests.
+
+The example file is **synthetic and labelled as such** — 6 hand-made
+reads of 20 bp, designed so every number can be checked by hand: one
+good read, one with a decaying tail, one low-quality read, one
+GC-rich read, one mixed, one borderline Q20 read with Ns. The tool
+reports **mean Q 25.83, 79.17% of bases ≥ Q20, 50.0% ≥ Q30, GC
+58.12%**, and flags exactly the one read it should
+(`read3_low_quality`, mean Q 10) — the borderline read at exactly Q20
+is *not* flagged, because "below 20" and "20 or below" are different
+rules and the boundary is tested.
+
+Three lessons built into the tool:
+
+1. **Phred scores are logarithms, not grades.** Q20 means 1 error in
+   100 bases, Q30 means 1 in 1,000 — ten times better, not 50%
+   better. Averaging Q scores directly is a simplification, which is
+   why the report also gives Q20/Q30 base fractions.
+2. **Quality decays toward the 3′ tail.** Mean Q falls from 30.0 at
+   position 1 to 21.67 at position 20 in the toy file. On real data
+   that decay is why trimming tools exist.
+3. **Fail loudly.** A truncated record or a sequence/quality length
+   mismatch exits with code 2 and says which record is wrong, instead
+   of producing a plausible-looking report from broken input — Day
+   8's silent-error lesson, applied to a file format.
+
+Next steps for bioqc: length/GC distributions, then run it on a real
+public FASTQ from NCBI SRA and compare against FastQC on the same
+file. Honest limit: this is a learning tool, not a FastQC
+replacement — no adapter or duplication analysis yet.
+
+```bash
+cd bioqc && python bioqc.py example.fastq
+python -m unittest test_bioqc -v
 ```
 
 ## Run it
