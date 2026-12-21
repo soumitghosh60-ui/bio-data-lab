@@ -30,6 +30,7 @@ build something small and real, and explain it clearly.
 | 16 | `local_alignment.py` | Smith–Waterman local alignment from scratch: a shared domain hidden in unrelated flanks (sample data), insulin again, and a shuffled control |
 | 17 | `kmer_classifier.py` | k-mer Naive Bayes species classifier from scratch (sample data): GC-only baseline, k sweep, read-length decay, shuffled-sequence control |
 | 18 | `bioqc/` | FASTQ quality-control CLI tool from scratch (stdlib only): strict parser, Phred/Q20/Q30, GC, per-position quality, JSON report, 11 unit tests |
+| 19 | `bioqc/` adapter check | Adapter-content screening: full and partial-tail matches for Illumina/Nextera seeds, an 8 bp minimum-match threshold, custom `--adapter`, 18 unit tests |
 
 ## Why GC content?
 
@@ -641,6 +642,48 @@ replacement — no adapter or duplication analysis yet.
 ```bash
 cd bioqc && python bioqc.py example.fastq
 python -m unittest test_bioqc -v
+```
+
+## Day 19 — bioqc learns to spot adapters
+
+Day 18's bioqc could say whether reads were *accurate*; it could not
+say whether they were *contaminated*. When a DNA insert is shorter
+than the read length, the sequencer runs past the insert into the
+adapter, and adapter sequence ends up at the 3′ end of the read —
+sometimes the whole adapter, sometimes only its first few bases.
+Today bioqc screens every read for three 12-base adapter seeds (the
+same starting sequences FastQC uses: Illumina universal
+`AGATCGGAAGAG`, Nextera transposase `CTGTCTCTTATA`, Illumina small
+RNA 3′ `TGGAATTCTCGG`), plus any custom `--adapter NAME=SEQUENCE`.
+
+The interesting design choice is the partial tail. A full adapter
+inside a read is unambiguous, but a partial one is a judgement call:
+how many matching bases at the read's end before it stops being
+coincidence? A specific 7-mer is expected by chance once per
+4⁷ = 16,384 bases, so bioqc counts partial tails only at **8 bases
+or more** (`--adapter-min-match`), and only when the adapter prefix
+sits exactly at the end of the read — the same sequence in the
+middle of a read is not adapter read-through.
+
+A second **synthetic test file** (`bioqc/adapter_example.fastq`,
+planted adapters, hand-checkable) proves it: one full universal,
+one 8 bp partial tail, one full Nextera, one 7 bp tail, two clean
+reads. The tool reports **33.33% universal (1 full, 1 partial),
+16.67% Nextera**, and correctly ignores the 7 bp tail — while
+lowering the threshold to 7 pulls that borderline read in and
+inflates the figure to 50.0%. That one flag is the whole
+sensitivity-versus-false-positives trade-off in miniature, the same
+trade-off behind every threshold in bioinformatics. 18 unit tests
+now, including the mid-read and too-short-tail cases.
+
+Honest limit: matching is exact, so one sequencing error inside the
+adapter hides it — FastQC also watches k-mer enrichment for exactly
+this reason. Next for bioqc: duplication levels, then a real public
+FASTQ from NCBI SRA checked against FastQC itself.
+
+```bash
+cd bioqc && python bioqc.py adapter_example.fastq
+python bioqc.py adapter_example.fastq --adapter-min-match 7
 ```
 
 ## Run it

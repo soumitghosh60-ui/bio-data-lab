@@ -6,9 +6,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bioqc import FastqError, FastqRecord, parse_fastq, summarise
+from bioqc import (
+    FastqError,
+    FastqRecord,
+    adapter_content,
+    find_adapter,
+    parse_fastq,
+    summarise,
+)
 
 EXAMPLE = Path(__file__).with_name("example.fastq")
+ADAPTER_EXAMPLE = Path(__file__).with_name("adapter_example.fastq")
 
 
 class TestPhred(unittest.TestCase):
@@ -47,6 +55,56 @@ class TestExampleFile(unittest.TestCase):
         # 4 ACGT-repeat reads (50% GC) + 1 all-GC read + 1 read with 3 Ns.
         self.assertAlmostEqual(self.summary["gc_percent"], 58.12, places=2)
         self.assertAlmostEqual(self.summary["n_percent"], 2.5, places=2)
+
+
+class TestAdapterContent(unittest.TestCase):
+    def test_full_adapter_found_with_position(self):
+        hit = find_adapter("ACGTACGTAGATCGGAAGAG", "AGATCGGAAGAG")
+        self.assertEqual(
+            hit, {"kind": "full", "position": 9, "matched_bases": 12}
+        )
+
+    def test_partial_tail_at_read_end(self):
+        # Insert shorter than the read: only the first 8 adapter
+        # bases were sequenced, sitting exactly at the 3' end.
+        hit = find_adapter("TTTTCCCCAGATCGGA", "AGATCGGAAGAG")
+        self.assertEqual(
+            hit, {"kind": "partial_tail", "position": 9, "matched_bases": 8}
+        )
+
+    def test_seven_base_tail_is_below_the_default_threshold(self):
+        self.assertIsNone(find_adapter("AAAACCCCAGATCGG", "AGATCGGAAGAG"))
+        # ...but it is found if the caller lowers the threshold to 7.
+        hit = find_adapter("AAAACCCCAGATCGG", "AGATCGGAAGAG", min_match=7)
+        self.assertEqual(hit["matched_bases"], 7)
+
+    def test_partial_match_must_be_at_the_end(self):
+        # Adapter prefix in the middle of a read is not adapter
+        # read-through; only a tail match counts as partial.
+        self.assertIsNone(find_adapter("AGATCGGAACGTACGT", "AGATCGGAAGAG"))
+
+    def test_adapter_example_file_percentages(self):
+        # Synthetic file: 1 full + 1 partial universal, 1 full
+        # Nextera, 1 too-short 7 bp tail, 2 clean reads.
+        content = adapter_content(parse_fastq(ADAPTER_EXAMPLE))
+        universal = content["illumina_universal"]
+        self.assertEqual(universal["reads_with_adapter"], 2)
+        self.assertEqual(universal["percent_of_reads"], 33.33)
+        self.assertEqual(universal["full_matches"], 1)
+        self.assertEqual(universal["partial_tail_matches"], 1)
+        self.assertEqual(content["nextera_transposase"]["percent_of_reads"], 16.67)
+        self.assertEqual(
+            content["illumina_small_rna_3prime"]["percent_of_reads"], 0.0
+        )
+
+    def test_clean_example_file_has_no_adapter(self):
+        content = adapter_content(parse_fastq(EXAMPLE))
+        for stats in content.values():
+            self.assertEqual(stats["reads_with_adapter"], 0)
+
+    def test_invalid_adapter_rejected(self):
+        with self.assertRaises(ValueError):
+            find_adapter("ACGTACGT", "AGATCX")
 
 
 class TestMalformedInput(unittest.TestCase):

@@ -15,7 +15,13 @@ numbers a first QC pass needs:
   or better (Q20 = 1 error in 100 bases, Q30 = 1 in 1,000);
 * mean quality by position in the read (quality usually decays toward
   the 3' end -- this is where you see it);
-* how many reads fall below a mean-quality threshold you choose.
+* how many reads fall below a mean-quality threshold you choose;
+* adapter content: the share of reads containing a known adapter
+  sequence, including a partial adapter at the 3' tail (what you get
+  when the DNA insert is shorter than the read and sequencing runs
+  into the adapter). Exact matching only -- a read with a sequencing
+  error inside the adapter will be missed, which is why real tools
+  also look at k-mer enrichment.
 
 Phred scores here use the modern Illumina encoding: Q = ord(char) - 33.
 Averaging Phred scores directly is a known simplification (they are
@@ -26,6 +32,7 @@ Usage
 -----
     python bioqc.py reads.fastq
     python bioqc.py reads.fastq --min-mean-q 25 --json report.json
+    python bioqc.py reads.fastq --adapter my_adapter=AGATCGGAAGAGC
 
 Exit code is 0 on success, 2 on a malformed file, so the tool can sit
 in a shell pipeline and fail loudly instead of silently.
@@ -68,6 +75,82 @@ class FastqRecord:
 
 class FastqError(ValueError):
     """Raised when a file is not valid 4-line FASTQ."""
+
+
+# 12-base adapter seeds, the same starting sequences FastQC screens for.
+# The full adapters are longer; the first 12 bases are already specific
+# enough that finding them inside a read is not a coincidence.
+DEFAULT_ADAPTERS = {
+    "illumina_universal": "AGATCGGAAGAG",
+    "nextera_transposase": "CTGTCTCTTATA",
+    "illumina_small_rna_3prime": "TGGAATTCTCGG",
+}
+
+
+def find_adapter(
+    sequence: str, adapter: str, min_match: int = 8
+) -> dict | None:
+    """Find an adapter in one read, full or as a partial 3' tail.
+
+    Returns {"kind": "full" | "partial_tail", "position": 1-based start,
+    "matched_bases": n}, or None. A partial match must be a prefix of
+    the adapter sitting exactly at the end of the read, at least
+    ``min_match`` bases long: shorter tails occur by chance too often
+    (a specific 7-mer is expected once per 4^7 = 16,384 bases).
+    """
+    seq = sequence.upper()
+    adapter = adapter.upper()
+    if not adapter or any(b not in "ACGT" for b in adapter):
+        raise ValueError(f"adapter must be A/C/G/T only: {adapter!r}")
+    if min_match < 1:
+        raise ValueError("min_match must be at least 1")
+
+    index = seq.find(adapter)
+    if index != -1:
+        return {
+            "kind": "full",
+            "position": index + 1,
+            "matched_bases": len(adapter),
+        }
+    longest = min(len(adapter) - 1, len(seq))
+    for k in range(longest, min_match - 1, -1):
+        if seq.endswith(adapter[:k]):
+            return {
+                "kind": "partial_tail",
+                "position": len(seq) - k + 1,
+                "matched_bases": k,
+            }
+    return None
+
+
+def adapter_content(
+    records: list[FastqRecord],
+    adapters: dict[str, str] | None = None,
+    min_match: int = 8,
+) -> dict:
+    """Per-adapter share of reads containing it (full or partial tail)."""
+    if adapters is None:
+        adapters = DEFAULT_ADAPTERS
+    result = {}
+    for name, adapter in adapters.items():
+        hits = [
+            hit
+            for r in records
+            if (hit := find_adapter(r.sequence, adapter, min_match))
+        ]
+        result[name] = {
+            "sequence": adapter.upper(),
+            "reads_with_adapter": len(hits),
+            "percent_of_reads": round(100 * len(hits) / len(records), 2)
+            if records
+            else 0.0,
+            "full_matches": sum(1 for h in hits if h["kind"] == "full"),
+            "partial_tail_matches": sum(
+                1 for h in hits if h["kind"] == "partial_tail"
+            ),
+            "earliest_position": min((h["position"] for h in hits), default=None),
+        }
+    return result
 
 
 def parse_fastq(path: str | Path) -> list[FastqRecord]:
@@ -117,7 +200,12 @@ def parse_fastq(path: str | Path) -> list[FastqRecord]:
     return records
 
 
-def summarise(records: list[FastqRecord], min_mean_q: float = 20.0) -> dict:
+def summarise(
+    records: list[FastqRecord],
+    min_mean_q: float = 20.0,
+    adapters: dict[str, str] | None = None,
+    adapter_min_match: int = 8,
+) -> dict:
     """Compute the QC summary for a list of records."""
     if not records:
         raise FastqError("no reads found -- nothing to summarise")
@@ -164,6 +252,9 @@ def summarise(records: list[FastqRecord], min_mean_q: float = 20.0) -> dict:
         ),
         "low_quality_read_names": low_quality,
         "mean_q_by_position": per_position_q,
+        "adapter_content": adapter_content(
+            records, adapters=adapters, min_match=adapter_min_match
+        ),
     }
 
 
@@ -194,6 +285,12 @@ def format_report(summary: dict, source: str) -> str:
         lines.append(
             f"  mean Q first / last position : {by_pos[0]} / {by_pos[-1]}"
         )
+    for name, stats in summary.get("adapter_content", {}).items():
+        lines.append(
+            f"  adapter {name:<24} : {stats['percent_of_reads']}% of reads "
+            f"({stats['full_matches']} full, "
+            f"{stats['partial_tail_matches']} partial tail)"
+        )
     return "\n".join(lines)
 
 
@@ -213,12 +310,42 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PATH",
         help="also write the full summary as JSON to PATH",
     )
+    parser.add_argument(
+        "--adapter",
+        metavar="NAME=SEQUENCE",
+        action="append",
+        default=[],
+        help="also screen for this adapter (repeatable); "
+        "the built-in Illumina/Nextera seeds are always checked",
+    )
+    parser.add_argument(
+        "--adapter-min-match",
+        type=int,
+        default=8,
+        help="shortest partial adapter tail to count (default 8)",
+    )
     args = parser.parse_args(argv)
+
+    adapters = dict(DEFAULT_ADAPTERS)
+    for item in args.adapter:
+        name, sep, sequence = item.partition("=")
+        if not sep or not name or not sequence:
+            print(
+                f"bioqc: error: --adapter expects NAME=SEQUENCE, got {item!r}",
+                file=sys.stderr,
+            )
+            return 2
+        adapters[name] = sequence
 
     try:
         records = parse_fastq(args.fastq)
-        summary = summarise(records, min_mean_q=args.min_mean_q)
-    except (FastqError, OSError) as exc:
+        summary = summarise(
+            records,
+            min_mean_q=args.min_mean_q,
+            adapters=adapters,
+            adapter_min_match=args.adapter_min_match,
+        )
+    except (FastqError, OSError, ValueError) as exc:
         print(f"bioqc: error: {exc}", file=sys.stderr)
         return 2
 

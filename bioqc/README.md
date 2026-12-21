@@ -2,13 +2,15 @@
 
 A small command-line tool that reads a FASTQ file and reports whether
 the reads look trustworthy: read lengths, GC content, Phred quality
-(mean, % of bases ≥ Q20 / ≥ Q30), mean quality by position, and the
-reads that fall below a mean-quality threshold you choose.
+(mean, % of bases ≥ Q20 / ≥ Q30), mean quality by position, the
+reads that fall below a mean-quality threshold you choose, and
+adapter content (full adapter matches and partial adapter tails).
 
 Written with the Python standard library only — no dependencies — as
 part of learning what tools like FastQC actually compute before
 relying on them. It is a learning tool, not a FastQC replacement:
-no adapter detection, no duplication levels, no per-tile analysis.
+no duplication levels, no per-tile analysis, and adapter matching is
+exact (see below).
 
 ## Usage
 
@@ -16,6 +18,8 @@ no adapter detection, no duplication levels, no per-tile analysis.
 python bioqc.py reads.fastq
 python bioqc.py reads.fastq.gz --min-mean-q 25
 python bioqc.py reads.fastq --json report.json
+python bioqc.py reads.fastq --adapter my_adapter=AGATCGGAAGAGC
+python bioqc.py reads.fastq --adapter-min-match 10
 ```
 
 Exit code is `0` on success and `2` on a malformed file (truncated
@@ -43,6 +47,9 @@ bioqc report -- example.fastq
   reads with mean Q < 20 : 1 (16.67%)
   flagged reads         : read3_low_quality
   mean Q first / last position : 30.0 / 21.67
+  adapter illumina_universal       : 0.0% of reads (0 full, 0 partial tail)
+  adapter nextera_transposase      : 0.0% of reads (0 full, 0 partial tail)
+  adapter illumina_small_rna_3prime : 0.0% of reads (0 full, 0 partial tail)
 ```
 
 Two details worth knowing:
@@ -54,14 +61,42 @@ Two details worth knowing:
   first position to 21.67 at the last, even in this toy file — that
   3′ decay is why trimming exists.
 
+## Adapter content
+
+When a DNA insert is shorter than the read length, sequencing runs
+past the insert into the adapter, so adapter sequence appears at the
+3′ end of the read — sometimes the whole adapter, sometimes only its
+first few bases. bioqc screens every read for three 12-base adapter
+seeds (the same starting sequences FastQC uses: Illumina universal
+`AGATCGGAAGAG`, Nextera transposase `CTGTCTCTTATA`, Illumina small
+RNA 3′ `TGGAATTCTCGG`), plus any `--adapter NAME=SEQUENCE` you add.
+A partial match counts only if an adapter prefix of at least 8 bases
+(`--adapter-min-match`) sits exactly at the end of the read: a
+specific 7-mer is expected by chance once per 4⁷ = 16,384 bases, so
+shorter tails would mostly be noise.
+
+`adapter_example.fastq` is a second **synthetic test file** with
+planted adapters: one full Illumina universal, one 8 bp partial
+tail, one full Nextera, one 7 bp tail (below the threshold), and two
+clean reads. The tool reports **33.33%** of reads with the universal
+adapter (1 full, 1 partial) and **16.67%** with Nextera — and
+lowering `--adapter-min-match` to 7 pulls the borderline read in,
+raising the universal figure to 50.0%, which is exactly the
+false-positive trade-off the threshold exists to control.
+
+Honest limit: matching is exact, so a sequencing error inside the
+adapter hides it. FastQC also watches k-mer enrichment for this
+reason; bioqc does not (yet).
+
 ## Tests
 
 ```bash
 python -m unittest test_bioqc -v   # or: pytest test_bioqc.py
 ```
 
-11 tests: Phred+33 decoding, GC ignoring N bases, the example file's
-hand-checked numbers, the borderline-Q20 boundary, and rejection of
+18 tests: Phred+33 decoding, GC ignoring N bases, the example files'
+hand-checked numbers, the borderline-Q20 boundary, adapter full /
+partial-tail / too-short-tail / mid-read cases, and rejection of
 truncated / mismatched / bad-header files.
 
 ## Next steps
@@ -69,4 +104,4 @@ truncated / mismatched / bad-header files.
 - Per-read GC and length distributions (histograms) for real files
 - Run it on a real public FASTQ (e.g. from NCBI SRA) and compare
   against FastQC on the same file
-- Adapter-content check
+- Duplication levels (how many reads are exact copies)
