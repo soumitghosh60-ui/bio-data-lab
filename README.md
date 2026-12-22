@@ -31,6 +31,7 @@ build something small and real, and explain it clearly.
 | 17 | `kmer_classifier.py` | k-mer Naive Bayes species classifier from scratch (sample data): GC-only baseline, k sweep, read-length decay, shuffled-sequence control |
 | 18 | `bioqc/` | FASTQ quality-control CLI tool from scratch (stdlib only): strict parser, Phred/Q20/Q30, GC, per-position quality, JSON report, 11 unit tests |
 | 19 | `bioqc/` adapter check | Adapter-content screening: full and partial-tail matches for Illumina/Nextera seeds, an 8 bp minimum-match threshold, custom `--adapter`, 18 unit tests |
+| 20 | `bioqc/` duplication levels | Exact-duplicate read levels: unique sequences, duplicate-read percentage, FastQC-style level distribution, `--dup-prefix` comparison, 26 unit tests |
 
 ## Why GC content?
 
@@ -684,6 +685,46 @@ FASTQ from NCBI SRA checked against FastQC itself.
 ```bash
 cd bioqc && python bioqc.py adapter_example.fastq
 python bioqc.py adapter_example.fastq --adapter-min-match 7
+```
+
+## Day 20 — bioqc counts duplicate reads
+
+Day 18 asked whether reads are *accurate*, Day 19 whether they are
+*contaminated*. Day 20 asks a third question: are they *the same read
+over and over*? During library preparation, PCR can copy one DNA
+fragment many times, so a sequencing run can contain thousands of
+reads that add no new information. FastQC calls this duplication
+levels, and now bioqc computes it too: two reads are duplicates when
+their sequences are identical (quality strings ignored — the same
+fragment sequenced twice still gets two different quality strings).
+
+A third **synthetic test file** (`bioqc/duplication_example.fastq`,
+planted copies, hand-checkable) proves the counting: sequence A ×4,
+B ×3, C ×2, a copy of A with one base changed, two unique reads.
+The tool reports **6 unique sequences, 50.0% duplicate reads, max 4
+copies**. That file hides the classic trap in this metric — two
+different percentages: 50.0% of reads are *extra copies beyond the
+first*, but **75.0%** *belong to a repeated sequence* (first copies
+included, 9 of 12). Reporting one while meaning the other is how
+duplication numbers get misread, so the JSON carries both, plus a
+FastQC-style distribution over levels (1, 2, 3, … 10000+).
+
+The one-base-off copy of A is the honest limit, and it is tested:
+exact matching counts it as unique, so real duplication is
+**understated** whenever a sequencing error lands in a copied read.
+`--dup-prefix 19` compares only the first 19 bases (FastQC truncates
+long reads to 50 bp for this check), pulls the near-copy into A, and
+the figure rises to 58.33%. And a high level still does not prove
+PCR duplicates — a highly expressed gene in RNA-seq, or an amplicon
+experiment, duplicates reads on purpose. The tool reports the level;
+the experiment design decides what it means. 26 unit tests now.
+
+Next for bioqc: a real public FASTQ from NCBI SRA, checked against
+FastQC itself on the same file.
+
+```bash
+cd bioqc && python bioqc.py duplication_example.fastq
+python bioqc.py duplication_example.fastq --dup-prefix 19
 ```
 
 ## Run it

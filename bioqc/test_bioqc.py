@@ -10,6 +10,7 @@ from bioqc import (
     FastqError,
     FastqRecord,
     adapter_content,
+    duplication_levels,
     find_adapter,
     parse_fastq,
     summarise,
@@ -17,6 +18,7 @@ from bioqc import (
 
 EXAMPLE = Path(__file__).with_name("example.fastq")
 ADAPTER_EXAMPLE = Path(__file__).with_name("adapter_example.fastq")
+DUPLICATION_EXAMPLE = Path(__file__).with_name("duplication_example.fastq")
 
 
 class TestPhred(unittest.TestCase):
@@ -105,6 +107,68 @@ class TestAdapterContent(unittest.TestCase):
     def test_invalid_adapter_rejected(self):
         with self.assertRaises(ValueError):
             find_adapter("ACGTACGT", "AGATCX")
+
+
+class TestDuplicationLevels(unittest.TestCase):
+    def setUp(self):
+        # Synthetic file: A x4, B x3, C x2, a one-base-off copy of A,
+        # and two unique reads -- 12 reads, 6 unique sequences.
+        self.records = parse_fastq(DUPLICATION_EXAMPLE)
+        self.levels = duplication_levels(self.records)
+
+    def test_hand_checked_counts(self):
+        self.assertEqual(self.levels["unique_sequences"], 6)
+        self.assertEqual(self.levels["extra_copies"], 6)
+        self.assertEqual(self.levels["percent_duplicate_reads"], 50.0)
+        self.assertEqual(self.levels["max_copies"], 4)
+
+    def test_two_percentages_are_different_numbers(self):
+        # Extra copies beyond the first: 6/12. Every read belonging to
+        # a repeated sequence, first copies included: 9/12.
+        self.assertEqual(
+            self.levels["percent_reads_in_duplicated_sequences"], 75.0
+        )
+
+    def test_one_base_difference_is_not_a_duplicate(self):
+        # The near-copy of A differs in its last base, so exact
+        # matching counts it as unique -- duplication is understated
+        # whenever a sequencing error lands in a copied read.
+        top = self.levels["top_duplicated_sequences"]
+        self.assertEqual([entry["copies"] for entry in top], [4, 3, 2])
+
+    def test_prefix_comparison_catches_the_near_copy(self):
+        # Comparing only the first 19 bases, the near-copy joins A:
+        # 5 unique sequences, 7 extra copies, max 5 copies.
+        levels = duplication_levels(self.records, prefix_length=19)
+        self.assertEqual(levels["unique_sequences"], 5)
+        self.assertEqual(levels["percent_duplicate_reads"], 58.33)
+        self.assertEqual(levels["max_copies"], 5)
+
+    def test_distribution_buckets_sum_to_all_reads(self):
+        distribution = self.levels["distribution"]
+        self.assertEqual(sum(b["reads"] for b in distribution), 12)
+        by_level = {b["duplication_level"]: b for b in distribution}
+        self.assertEqual(by_level["1"]["reads"], 3)
+        self.assertEqual(by_level["4"]["percent_of_reads"], 33.33)
+        self.assertEqual(by_level["10000+"]["reads"], 0)
+
+    def test_case_and_quality_do_not_matter(self):
+        records = [
+            FastqRecord("r1", "ACGTACGT", "IIIIIIII"),
+            FastqRecord("r2", "acgtacgt", "55555555"),
+            FastqRecord("r3", "TTTTGGGG", "IIIIIIII"),
+        ]
+        levels = duplication_levels(records)
+        self.assertEqual(levels["unique_sequences"], 2)
+        self.assertEqual(levels["percent_duplicate_reads"], 33.33)
+
+    def test_negative_prefix_rejected(self):
+        with self.assertRaises(ValueError):
+            duplication_levels(self.records, prefix_length=-1)
+
+    def test_summary_includes_duplication(self):
+        summary = summarise(self.records)
+        self.assertEqual(summary["duplication"]["unique_sequences"], 6)
 
 
 class TestMalformedInput(unittest.TestCase):

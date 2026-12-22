@@ -21,7 +21,16 @@ numbers a first QC pass needs:
   when the DNA insert is shorter than the read and sequencing runs
   into the adapter). Exact matching only -- a read with a sequencing
   error inside the adapter will be missed, which is why real tools
-  also look at k-mer enrichment.
+  also look at k-mer enrichment;
+* duplication levels: how many reads are exact copies of another read.
+  A high level can mean PCR duplicates (the same fragment copied
+  during library preparation, adding no new information), but it can
+  also be real biology -- a highly expressed gene in RNA-seq, or an
+  amplicon experiment where every read is meant to cover the same
+  locus. The number alone does not say which, so the report gives
+  the level and the distribution, not a verdict. Exact matching also
+  *understates* duplication: one sequencing error turns a copy into
+  a "unique" read.
 
 Phred scores here use the modern Illumina encoding: Q = ord(char) - 33.
 Averaging Phred scores directly is a known simplification (they are
@@ -45,6 +54,7 @@ import gzip
 import json
 import statistics
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -153,6 +163,113 @@ def adapter_content(
     return result
 
 
+# FastQC-style duplication buckets: (lowest copies, highest copies, label).
+DUPLICATION_BUCKETS = [
+    (1, 1, "1"),
+    (2, 2, "2"),
+    (3, 3, "3"),
+    (4, 4, "4"),
+    (5, 5, "5"),
+    (6, 9, "6-9"),
+    (10, 49, "10-49"),
+    (50, 99, "50-99"),
+    (100, 499, "100-499"),
+    (500, 999, "500-999"),
+    (1000, 4999, "1000-4999"),
+    (5000, 9999, "5000-9999"),
+    (10000, None, "10000+"),
+]
+
+
+def duplication_levels(
+    records: list[FastqRecord], prefix_length: int = 0
+) -> dict:
+    """Exact-duplicate levels: how many reads copy another read.
+
+    Two reads count as duplicates when their sequences are identical
+    (case-insensitively); quality strings are ignored, because the
+    same fragment sequenced twice still gets two different quality
+    strings. With ``prefix_length`` > 0 only that many leading bases
+    are compared -- FastQC truncates long reads to their first 50 bp
+    for this check, which also makes a copy with one late sequencing
+    error still count as a duplicate.
+
+    ``percent_duplicate_reads`` is the share of reads that are extra
+    copies beyond the first occurrence of each sequence, so it is
+    0% when every read is unique and approaches 100% when one
+    sequence dominates. ``percent_reads_in_duplicated_sequences`` is
+    the larger, different number: every read belonging to a sequence
+    seen more than once, first copies included.
+    """
+    if prefix_length < 0:
+        raise ValueError("prefix_length must be 0 (full sequence) or more")
+    keys = [
+        r.sequence.upper()[:prefix_length]
+        if prefix_length
+        else r.sequence.upper()
+        for r in records
+    ]
+    counts = Counter(keys)
+    total = len(records)
+    unique = len(counts)
+    extra_copies = total - unique
+    reads_in_duplicated = sum(c for c in counts.values() if c > 1)
+
+    distribution = []
+    for low, high, label in DUPLICATION_BUCKETS:
+        at_level = [
+            c
+            for c in counts.values()
+            if c >= low and (high is None or c <= high)
+        ]
+        reads_at_level = sum(at_level)
+        distribution.append(
+            {
+                "duplication_level": label,
+                "unique_sequences": len(at_level),
+                "reads": reads_at_level,
+                "percent_of_reads": round(100 * reads_at_level / total, 2)
+                if total
+                else 0.0,
+            }
+        )
+
+    top = [
+        {
+            "sequence": sequence,
+            "copies": copies,
+            "percent_of_reads": round(100 * copies / total, 2) if total else 0.0,
+        }
+        for sequence, copies in sorted(
+            counts.items(), key=lambda item: (-item[1], item[0])
+        )[:5]
+        if copies > 1
+    ]
+
+    return {
+        "method": (
+            f"exact first {prefix_length} bases"
+            if prefix_length
+            else "exact full sequence"
+        ),
+        "prefix_length": prefix_length or None,
+        "unique_sequences": unique,
+        "extra_copies": extra_copies,
+        "percent_duplicate_reads": round(100 * extra_copies / total, 2)
+        if total
+        else 0.0,
+        "reads_in_duplicated_sequences": reads_in_duplicated,
+        "percent_reads_in_duplicated_sequences": round(
+            100 * reads_in_duplicated / total, 2
+        )
+        if total
+        else 0.0,
+        "max_copies": max(counts.values(), default=0),
+        "distribution": distribution,
+        "top_duplicated_sequences": top,
+    }
+
+
 def parse_fastq(path: str | Path) -> list[FastqRecord]:
     """Parse a (optionally gzipped) FASTQ file, validating as we go.
 
@@ -205,6 +322,7 @@ def summarise(
     min_mean_q: float = 20.0,
     adapters: dict[str, str] | None = None,
     adapter_min_match: int = 8,
+    duplication_prefix_length: int = 0,
 ) -> dict:
     """Compute the QC summary for a list of records."""
     if not records:
@@ -255,6 +373,9 @@ def summarise(
         "adapter_content": adapter_content(
             records, adapters=adapters, min_match=adapter_min_match
         ),
+        "duplication": duplication_levels(
+            records, prefix_length=duplication_prefix_length
+        ),
     }
 
 
@@ -291,6 +412,22 @@ def format_report(summary: dict, source: str) -> str:
             f"({stats['full_matches']} full, "
             f"{stats['partial_tail_matches']} partial tail)"
         )
+    duplication = summary.get("duplication")
+    if duplication:
+        lines.append(
+            f"  duplication ({duplication['method']}) : "
+            f"{duplication['unique_sequences']} unique sequences, "
+            f"{duplication['percent_duplicate_reads']}% duplicate reads "
+            f"({duplication['extra_copies']} extra copies, "
+            f"max {duplication['max_copies']} copies of one sequence)"
+        )
+        for entry in duplication["top_duplicated_sequences"][:3]:
+            sequence = entry["sequence"]
+            shown = sequence if len(sequence) <= 40 else sequence[:37] + "..."
+            lines.append(
+                f"    top duplicate x{entry['copies']} "
+                f"({entry['percent_of_reads']}% of reads): {shown}"
+            )
     return "\n".join(lines)
 
 
@@ -319,6 +456,13 @@ def main(argv: list[str] | None = None) -> int:
         "the built-in Illumina/Nextera seeds are always checked",
     )
     parser.add_argument(
+        "--dup-prefix",
+        type=int,
+        default=0,
+        help="compare only this many leading bases for duplication "
+        "(0 = full sequence; FastQC uses 50 for long reads)",
+    )
+    parser.add_argument(
         "--adapter-min-match",
         type=int,
         default=8,
@@ -344,6 +488,7 @@ def main(argv: list[str] | None = None) -> int:
             min_mean_q=args.min_mean_q,
             adapters=adapters,
             adapter_min_match=args.adapter_min_match,
+            duplication_prefix_length=args.dup_prefix,
         )
     except (FastqError, OSError, ValueError) as exc:
         print(f"bioqc: error: {exc}", file=sys.stderr)

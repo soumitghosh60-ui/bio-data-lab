@@ -3,13 +3,14 @@
 A small command-line tool that reads a FASTQ file and reports whether
 the reads look trustworthy: read lengths, GC content, Phred quality
 (mean, % of bases ≥ Q20 / ≥ Q30), mean quality by position, the
-reads that fall below a mean-quality threshold you choose, and
-adapter content (full adapter matches and partial adapter tails).
+reads that fall below a mean-quality threshold you choose, adapter
+content (full adapter matches and partial adapter tails), and
+duplication levels (how many reads are exact copies of another).
 
 Written with the Python standard library only — no dependencies — as
 part of learning what tools like FastQC actually compute before
 relying on them. It is a learning tool, not a FastQC replacement:
-no duplication levels, no per-tile analysis, and adapter matching is
+no per-tile analysis, and adapter and duplication matching are
 exact (see below).
 
 ## Usage
@@ -20,6 +21,7 @@ python bioqc.py reads.fastq.gz --min-mean-q 25
 python bioqc.py reads.fastq --json report.json
 python bioqc.py reads.fastq --adapter my_adapter=AGATCGGAAGAGC
 python bioqc.py reads.fastq --adapter-min-match 10
+python bioqc.py reads.fastq --dup-prefix 50
 ```
 
 Exit code is `0` on success and `2` on a malformed file (truncated
@@ -50,6 +52,8 @@ bioqc report -- example.fastq
   adapter illumina_universal       : 0.0% of reads (0 full, 0 partial tail)
   adapter nextera_transposase      : 0.0% of reads (0 full, 0 partial tail)
   adapter illumina_small_rna_3prime : 0.0% of reads (0 full, 0 partial tail)
+  duplication (exact full sequence) : 3 unique sequences, 50.0% duplicate reads (3 extra copies, max 4 copies of one sequence)
+    top duplicate x4 (66.67% of reads): ACGTACGTACGTACGTACGT
 ```
 
 Two details worth knowing:
@@ -88,20 +92,54 @@ Honest limit: matching is exact, so a sequencing error inside the
 adapter hides it. FastQC also watches k-mer enrichment for this
 reason; bioqc does not (yet).
 
+## Duplication levels
+
+Two reads are duplicates when their sequences are identical (quality
+strings are ignored — the same fragment sequenced twice still gets
+two different quality strings). bioqc reports the number of unique
+sequences, the **duplicate-read percentage** (extra copies beyond the
+first occurrence of each sequence: 0% when every read is unique,
+approaching 100% when one sequence dominates), the most-copied
+sequence, and a FastQC-style distribution over duplication levels
+(1, 2, 3, 4, 5, 6–9, 10–49, … 10000+) in the JSON report.
+
+`duplication_example.fastq` is a third **synthetic test file** with
+planted copies: sequence A ×4, B ×3, C ×2, a copy of A with one base
+changed, and two unique reads — 12 reads, 6 unique sequences. The
+tool reports **50.0% duplicate reads** (6 extra copies) and a maximum
+of 4 copies. Two different percentages hide in that file, and mixing
+them up is the classic mistake: 50.0% of reads are *extra copies*,
+but **75.0%** of reads *belong to a repeated sequence* (first copies
+included, 9 of 12). The report's headline is the first number; the
+JSON carries both.
+
+The one-base-off copy of A is the honest limit: exact matching counts
+it as unique, so duplication is **understated** whenever a sequencing
+error lands in a copied read. `--dup-prefix N` compares only the
+first N bases instead (FastQC truncates long reads to 50 bp for this
+check): on the synthetic file `--dup-prefix 19` pulls the near-copy
+into A and the figure rises to 58.33% with a maximum of 5 copies.
+
+And the interpretation limit: a high duplication level does not prove
+PCR duplicates. It can be real biology — a highly expressed gene in
+RNA-seq, or an amplicon experiment where every read is meant to cover
+the same locus. The tool reports the level; deciding what it means
+needs the experiment design.
+
 ## Tests
 
 ```bash
 python -m unittest test_bioqc -v   # or: pytest test_bioqc.py
 ```
 
-18 tests: Phred+33 decoding, GC ignoring N bases, the example files'
+26 tests: Phred+33 decoding, GC ignoring N bases, the example files'
 hand-checked numbers, the borderline-Q20 boundary, adapter full /
-partial-tail / too-short-tail / mid-read cases, and rejection of
-truncated / mismatched / bad-header files.
+partial-tail / too-short-tail / mid-read cases, duplication counts
+(including the one-base-off near-copy and the prefix comparison),
+and rejection of truncated / mismatched / bad-header files.
 
 ## Next steps
 
 - Per-read GC and length distributions (histograms) for real files
 - Run it on a real public FASTQ (e.g. from NCBI SRA) and compare
   against FastQC on the same file
-- Duplication levels (how many reads are exact copies)
