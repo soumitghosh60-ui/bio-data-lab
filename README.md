@@ -32,6 +32,7 @@ build something small and real, and explain it clearly.
 | 18 | `bioqc/` | FASTQ quality-control CLI tool from scratch (stdlib only): strict parser, Phred/Q20/Q30, GC, per-position quality, JSON report, 11 unit tests |
 | 19 | `bioqc/` adapter check | Adapter-content screening: full and partial-tail matches for Illumina/Nextera seeds, an 8 bp minimum-match threshold, custom `--adapter`, 18 unit tests |
 | 20 | `bioqc/` duplication levels | Exact-duplicate read levels: unique sequences, duplicate-read percentage, FastQC-style level distribution, `--dup-prefix` comparison, 26 unit tests |
+| 21 | Week 3 recap | Summary of Days 15–20: motifs, local alignment, k-mer classification, and building bioqc into a tested FASTQ QC tool |
 
 ## Why GC content?
 
@@ -726,6 +727,68 @@ FastQC itself on the same file.
 cd bioqc && python bioqc.py duplication_example.fastq
 python bioqc.py duplication_example.fastq --dup-prefix 19
 ```
+
+## Day 21 — Week 3 recap: from algorithms to a tool
+
+Three weeks in: **15 standalone scripts, one CLI tool built over
+three days, and 3 weekly recaps** — one post a day, every script
+tested locally before it was pushed, and every number below
+re-checked by re-running the code today. Week 1 counted things.
+Week 2 was about what can go wrong between data and conclusion.
+Week 3 changed the question twice: first from "does it match?" to
+"where and how does it match?", then from scripts to a tool someone
+could actually run.
+
+| Day | Project | The one number to remember |
+|-----|---------|----------------------------|
+| 15 | Motif finding | Consensus recovered exactly (`TATAAATA`, 7.84 bits); real 8.07 bits vs shuffled 3.74 |
+| 16 | Local alignment | Global score −86 hid a domain that local alignment found at 19/29 identical, 22.8 SD above the shuffle null |
+| 17 | k-mer classification | GC-only 62.0%, k = 1: 63.1%, k = 2: 99.6% — the signal was in the words, not the composition |
+| 18 | bioqc v1 | Mean Q 25.83, 79.17% of bases ≥ Q20 on the synthetic example; 11 unit tests |
+| 19 | bioqc adapter check | 33.33% universal adapter (1 full, 1 partial); a 7 bp tail correctly ignored at the 8 bp threshold |
+| 20 | bioqc duplication | 50.0% duplicate reads vs 75.0% in duplicated sequences — two percentages, two different meanings; 26 unit tests |
+
+**What I learned this week**
+
+1. **A baseline and a control are what turn a score into
+   evidence.** A GC-only classifier at 62.0% set the bar the k-mer
+   model had to clear; shuffling destroyed the signal in all three
+   sequence projects (motif scores fell to 3.74 bits, local
+   alignment's cherry-picking null averaged 6.63, k-mer accuracy
+   collapsed to 55.1%) while keeping composition identical. Order
+   is the signal — and proving it takes a control, not a headline
+   number.
+2. **Representation decides what you can see.** A motif is a
+   distribution, not a string, so a PWM found what exact matching
+   would miss. Local alignment found a domain that global alignment
+   scored −86. Single bases (k = 1) saw only composition; dinucleotides
+   (k = 2) saw species. Choosing how to represent the data is most
+   of the method.
+3. **Every threshold is a decision with a price on both sides.**
+   Counting adapter tails at 7 bp instead of 8 inflated
+   contamination from 33.33% to 50.0% on the test file. "Below Q20"
+   and "Q20 or below" flag different reads. Exact duplicate
+   matching understates duplication whenever a sequencing error
+   lands in a copied read. There is no neutral setting — only a
+   stated one.
+4. **A tool is a script plus promises.** bioqc grew a strict
+   parser that fails loudly on broken input, a JSON report for
+   pipelines, synthetic hand-checkable test files, and a test suite
+   that grew 11 → 18 → 26 as features landed. The tests are not
+   decoration: each one pins down a boundary (the 7 bp tail, the
+   one-base-off duplicate, the borderline Q20 read) so a future
+   change cannot silently move it.
+5. **Honest limits are part of the result.** Days 15–20 ran on
+   labelled sample and synthetic data, designed so every number
+   could be checked by hand. That proves the code computes what it
+   claims — it does not yet prove bioqc agrees with FastQC on real
+   sequencing data. That check is next, and until it passes, bioqc
+   is a learning tool, not a FastQC replacement.
+
+**Next:** run bioqc on a real public FASTQ from NCBI SRA and
+compare it against FastQC on the same file — the first test where
+the data was not designed by me. Then keep building in the same
+direction: real public data, tested code, stated limits.
 
 ## Run it
 
