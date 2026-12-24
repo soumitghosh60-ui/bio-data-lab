@@ -108,6 +108,20 @@ class TestAdapterContent(unittest.TestCase):
         with self.assertRaises(ValueError):
             find_adapter("ACGTACGT", "AGATCX")
 
+    def test_truseq_adapter_dimer_read_from_real_data(self):
+        # Day 22, ENA run ERR969284: the most-duplicated read in the
+        # file (30 copies) was an adapter-dimer read starting one
+        # base into the universal adapter. The universal seed misses
+        # it; the TruSeq seed catches it at position 1.
+        read = (
+            "GATCGGAAGAGCACACGTCTGAACTCCAGTCACTGCTGCTGATCTCGTATGCCGT"
+            "CTTCTGCTTGAAAAAAAAAAGGGGG"
+        )
+        self.assertIsNone(find_adapter(read, "AGATCGGAAGAG"))
+        hit = find_adapter(read, "GATCGGAAGAGC")
+        self.assertEqual(hit["kind"], "full")
+        self.assertEqual(hit["position"], 1)
+
 
 class TestDuplicationLevels(unittest.TestCase):
     def setUp(self):

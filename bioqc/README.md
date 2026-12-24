@@ -50,6 +50,7 @@ bioqc report -- example.fastq
   flagged reads         : read3_low_quality
   mean Q first / last position : 30.0 / 21.67
   adapter illumina_universal       : 0.0% of reads (0 full, 0 partial tail)
+  adapter illumina_truseq          : 0.0% of reads (0 full, 0 partial tail)
   adapter nextera_transposase      : 0.0% of reads (0 full, 0 partial tail)
   adapter illumina_small_rna_3prime : 0.0% of reads (0 full, 0 partial tail)
   duplication (exact full sequence) : 3 unique sequences, 50.0% duplicate reads (3 extra copies, max 4 copies of one sequence)
@@ -70,9 +71,9 @@ Two details worth knowing:
 When a DNA insert is shorter than the read length, sequencing runs
 past the insert into the adapter, so adapter sequence appears at the
 3′ end of the read — sometimes the whole adapter, sometimes only its
-first few bases. bioqc screens every read for three 12-base adapter
-seeds (the same starting sequences FastQC uses: Illumina universal
-`AGATCGGAAGAG`, Nextera transposase `CTGTCTCTTATA`, Illumina small
+first few bases. bioqc screens every read for four 12-base adapter
+seeds (Illumina universal `AGATCGGAAGAG`, Illumina TruSeq
+`GATCGGAAGAGC`, Nextera transposase `CTGTCTCTTATA`, Illumina small
 RNA 3′ `TGGAATTCTCGG`), plus any `--adapter NAME=SEQUENCE` you add.
 A partial match counts only if an adapter prefix of at least 8 bases
 (`--adapter-min-match`) sits exactly at the end of the read: a
@@ -126,13 +127,28 @@ RNA-seq, or an amplicon experiment where every read is meant to cover
 the same locus. The tool reports the level; deciding what it means
 needs the experiment design.
 
+## Real-data validation (Day 22)
+
+bioqc ran on a real public FASTQ — ENA run **ERR969284**
+(*E. coli*, NextSeq 500, 12,709 reads; MD5 verified against the
+archive record) — side by side with FastQC v0.12.1. Reads, bases,
+length range, GC (49.91% vs FastQC's 49%), position-1 mean Q
+(29.04 both), low-quality read count (9 both) and 50 bp duplication
+(12,565 unique, top sequence ×62, both) all agreed. The one real
+find: 105 reads (0.83%) are adapter-dimer reads starting
+`GATCGGAAGAGC...`, one base into the universal adapter, so the
+original seed reported 0.0% — FastQC's Adapter Content module
+missed them too, and only its Overrepresented Sequences module
+named the TruSeq adapter. bioqc now screens the TruSeq seed by
+default. Full write-up: [real_data_validation.md](real_data_validation.md).
+
 ## Tests
 
 ```bash
 python -m unittest test_bioqc -v   # or: pytest test_bioqc.py
 ```
 
-26 tests: Phred+33 decoding, GC ignoring N bases, the example files'
+27 tests: Phred+33 decoding, GC ignoring N bases, the example files'
 hand-checked numbers, the borderline-Q20 boundary, adapter full /
 partial-tail / too-short-tail / mid-read cases, duplication counts
 (including the one-base-off near-copy and the prefix comparison),
@@ -141,5 +157,4 @@ and rejection of truncated / mismatched / bad-header files.
 ## Next steps
 
 - Per-read GC and length distributions (histograms) for real files
-- Run it on a real public FASTQ (e.g. from NCBI SRA) and compare
-  against FastQC on the same file
+- A larger real run, paired-end data, and a k-mer enrichment check

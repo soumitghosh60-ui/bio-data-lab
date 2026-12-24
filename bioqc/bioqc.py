@@ -90,8 +90,16 @@ class FastqError(ValueError):
 # 12-base adapter seeds, the same starting sequences FastQC screens for.
 # The full adapters are longer; the first 12 bases are already specific
 # enough that finding them inside a read is not a coincidence.
+#
+# illumina_truseq was added on Day 22 after real data exposed a blind
+# spot: in ENA run ERR969284, 105 reads (0.83%) were adapter-dimer
+# reads starting GATCGGAAGAGC... -- one base INTO the universal
+# adapter -- so the AGATCGGAAGAG seed reported 0.0% adapter content
+# while the most-duplicated read in the file was pure adapter.
+# Screening for the TruSeq seed as well catches that offset.
 DEFAULT_ADAPTERS = {
     "illumina_universal": "AGATCGGAAGAG",
+    "illumina_truseq": "GATCGGAAGAGC",
     "nextera_transposase": "CTGTCTCTTATA",
     "illumina_small_rna_3prime": "TGGAATTCTCGG",
 }

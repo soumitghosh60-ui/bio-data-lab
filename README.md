@@ -33,6 +33,7 @@ build something small and real, and explain it clearly.
 | 19 | `bioqc/` adapter check | Adapter-content screening: full and partial-tail matches for Illumina/Nextera seeds, an 8 bp minimum-match threshold, custom `--adapter`, 18 unit tests |
 | 20 | `bioqc/` duplication levels | Exact-duplicate read levels: unique sequences, duplicate-read percentage, FastQC-style level distribution, `--dup-prefix` comparison, 26 unit tests |
 | 21 | Week 3 recap | Summary of Days 15–20: motifs, local alignment, k-mer classification, and building bioqc into a tested FASTQ QC tool |
+| 22 | `bioqc/` real-data validation | bioqc vs FastQC v0.12.1 on a real public FASTQ (ENA ERR969284, 12,709 reads): numbers agreed, and both tools shared an adapter blind spot that real data exposed and a new TruSeq seed fixed |
 
 ## Why GC content?
 
@@ -789,6 +790,44 @@ could actually run.
 compare it against FastQC on the same file — the first test where
 the data was not designed by me. Then keep building in the same
 direction: real public data, tested code, stated limits.
+
+## Day 22 — bioqc meets real data (and FastQC)
+
+The Week 3 recap ended with a promise: run bioqc on a real public
+FASTQ and compare it against FastQC. Today: ENA run **ERR969284**
+(*E. coli*, Illumina NextSeq 500, 12,709 reads, 1,011,491 bases;
+downloaded from the European Nucleotide Archive, MD5 verified
+against the archive record before analysis).
+
+**Agreement first.** bioqc and FastQC v0.12.1 matched on reads,
+length range (72–80 bp), GC (49.91% vs FastQC's whole-percent 49%),
+position-1 mean quality (29.04 both), low-quality reads (9 both),
+and duplication once definitions matched — FastQC truncates to
+50 bp for that module, and bioqc's `--dup-prefix 50` reproduced it
+exactly: 12,565 unique sequences, top sequence ×62. Real data also
+broke two synthetic-data assumptions: only 7 distinct Phred values
+exist in the file (NextSeq quality binning, 61.9% of bases at Q37),
+and mean quality *rises* toward the 3′ end (29.04 → 31.68) instead
+of decaying like my toy example.
+
+**Then the find.** The most-duplicated read in the file is pure
+adapter: `GATCGGAAGAGCACACGTCTGAACTCCAGTCAC...`. In total 105 reads
+(0.83%) start with the TruSeq adapter seed — adapter-dimer /
+empty-insert reads. Yet bioqc reported 0.0% adapter content,
+because it screened for the universal seed `AGATCGGAAGAG` and these
+reads start one base *into* the adapter. FastQC's Adapter Content
+module reported 0.0% too (PASS) — the same blind spot — and only
+its Overrepresented Sequences module caught it ("TruSeq Adapter,
+Index 11"). Agreement between two tools is not correctness when
+both share an assumption; looking at the top duplicate is what
+caught it.
+
+**Fix:** bioqc now screens the TruSeq seed `GATCGGAAGAGC` by
+default and reports 0.83% adapter reads (105 full + 1 partial
+tail) on this file, with a regression test built from the exact
+real read. 27 unit tests pass. Full comparison, reproduction
+commands and honest limits (one small run; no per-tile or k-mer
+modules yet): [`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
 
 ## Run it
 
