@@ -12,6 +12,9 @@ from bioqc import (
     adapter_content,
     duplication_levels,
     find_adapter,
+    gc_distribution,
+    length_distribution,
+    mean_q_distribution,
     parse_fastq,
     summarise,
 )
@@ -19,6 +22,7 @@ from bioqc import (
 EXAMPLE = Path(__file__).with_name("example.fastq")
 ADAPTER_EXAMPLE = Path(__file__).with_name("adapter_example.fastq")
 DUPLICATION_EXAMPLE = Path(__file__).with_name("duplication_example.fastq")
+DISTRIBUTION_EXAMPLE = Path(__file__).with_name("distribution_example.fastq")
 
 
 class TestPhred(unittest.TestCase):
@@ -183,6 +187,86 @@ class TestDuplicationLevels(unittest.TestCase):
     def test_summary_includes_duplication(self):
         summary = summarise(self.records)
         self.assertEqual(summary["duplication"]["unique_sequences"], 6)
+
+
+class TestDistributions(unittest.TestCase):
+    def setUp(self):
+        # Synthetic file: 5 AT-rich reads at 20% GC, 5 GC-rich at 80%,
+        # 2 short reads at 50% -- mean GC is exactly 50%, which no
+        # group of reads is actually near.
+        self.records = parse_fastq(DISTRIBUTION_EXAMPLE)
+
+    def test_bimodal_gc_hides_behind_a_50_percent_mean(self):
+        dist = gc_distribution(self.records)
+        self.assertEqual(dist["mean"], 50.0)
+        self.assertEqual(dist["median"], 50.0)
+        self.assertEqual(dist["stdev"], 27.39)
+        bins = {b["bin"]: b["reads"] for b in dist["histogram"]}
+        self.assertEqual(bins["20-30"], 5)
+        self.assertEqual(bins["50-60"], 2)
+        self.assertEqual(bins["80-90"], 5)
+        self.assertEqual(sum(bins.values()), 12)
+
+    def test_length_counts_median_and_mode(self):
+        dist = length_distribution(self.records)
+        self.assertEqual(
+            [(c["length"], c["reads"]) for c in dist["counts"]],
+            [(10, 2), (20, 10)],
+        )
+        self.assertEqual(dist["median"], 20.0)
+        self.assertEqual(dist["mode_length"], 20)
+        self.assertEqual(dist["mode_reads"], 10)
+        self.assertEqual(dist["mean"], 18.33)
+
+    def test_gc_bin_edges(self):
+        # 100% GC must land in the last (closed) bin, not vanish;
+        # exactly 50% starts the 50-60 bin.
+        records = [
+            FastqRecord("all_gc", "GCGC", "IIII"),
+            FastqRecord("half", "ACGT", "IIII"),
+            FastqRecord("none", "ATAT", "IIII"),
+        ]
+        bins = {b["bin"]: b["reads"] for b in gc_distribution(records)["histogram"]}
+        self.assertEqual(bins["90-100"], 1)
+        self.assertEqual(bins["50-60"], 1)
+        self.assertEqual(bins["0-10"], 1)
+
+    def test_all_n_read_is_excluded_not_plotted_at_zero(self):
+        records = [
+            FastqRecord("real", "ACGT", "IIII"),
+            FastqRecord("all_n", "NNNN", "IIII"),
+        ]
+        dist = gc_distribution(records)
+        self.assertEqual(dist["reads_without_called_bases"], 1)
+        self.assertEqual(dist["count"], 1)
+        self.assertEqual(dist["mean"], 50.0)
+
+    def test_mean_q_distribution_bins(self):
+        records = [
+            FastqRecord("bad", "ACGT", "++++"),  # mean Q10
+            FastqRecord("ok", "ACGT", "5555"),  # mean Q20
+            FastqRecord("great", "ACGT", "IIII"),  # mean Q40
+        ]
+        dist = mean_q_distribution(records)
+        bins = {b["bin"]: b["reads"] for b in dist["histogram"]}
+        self.assertEqual(bins["10-15"], 1)
+        self.assertEqual(bins["20-25"], 1)
+        self.assertEqual(bins["40+"], 1)
+        self.assertEqual(dist["median"], 20.0)
+
+    def test_quartiles_by_linear_interpolation(self):
+        # Lengths 10, 20, 30, 40: Q1 = 17.5, median 25, Q3 = 32.5.
+        records = [
+            FastqRecord(f"r{n}", "A" * n, "I" * n) for n in (10, 20, 30, 40)
+        ]
+        dist = length_distribution(records)
+        self.assertEqual((dist["q1"], dist["median"], dist["q3"]), (17.5, 25.0, 32.5))
+
+    def test_summary_includes_distributions(self):
+        summary = summarise(self.records)
+        self.assertEqual(summary["gc_distribution"]["mean"], 50.0)
+        self.assertEqual(summary["length_distribution"]["mode_length"], 20)
+        self.assertEqual(summary["mean_q_distribution"]["median"], 30.0)
 
 
 class TestMalformedInput(unittest.TestCase):

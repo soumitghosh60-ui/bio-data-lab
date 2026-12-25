@@ -16,6 +16,11 @@ numbers a first QC pass needs:
 * mean quality by position in the read (quality usually decays toward
   the 3' end -- this is where you see it);
 * how many reads fall below a mean-quality threshold you choose;
+* distributions, not just averages: read lengths, per-read GC content
+  and per-read mean quality as histograms with median and quartiles.
+  A mean GC of 50% can mean every read is near 50%, or half the reads
+  at 20% and half at 80% (two populations mixed together, e.g.
+  contamination) -- only the distribution tells those apart;
 * adapter content: the share of reads containing a known adapter
   sequence, including a partial adapter at the 3' tail (what you get
   when the DNA insert is shorter than the read and sequencing runs
@@ -278,6 +283,125 @@ def duplication_levels(
     }
 
 
+def _percentile(sorted_values: list[float], percent: float) -> float:
+    """Percentile by linear interpolation (the NumPy default method)."""
+    if not sorted_values:
+        raise ValueError("percentile of an empty list")
+    if len(sorted_values) == 1:
+        return float(sorted_values[0])
+    rank = (len(sorted_values) - 1) * percent / 100
+    low = int(rank)
+    high = min(low + 1, len(sorted_values) - 1)
+    fraction = rank - low
+    return sorted_values[low] * (1 - fraction) + sorted_values[high] * fraction
+
+
+def _distribution_stats(values: list[float]) -> dict:
+    """Mean/median/quartiles/spread for one per-read quantity."""
+    ordered = sorted(values)
+    return {
+        "count": len(values),
+        "mean": round(statistics.fmean(values), 2),
+        "median": round(_percentile(ordered, 50), 2),
+        "q1": round(_percentile(ordered, 25), 2),
+        "q3": round(_percentile(ordered, 75), 2),
+        "min": round(min(values), 2),
+        "max": round(max(values), 2),
+        # Population SD: these reads are the whole file, not a sample
+        # drawn to estimate some larger run.
+        "stdev": round(statistics.pstdev(values), 2) if len(values) > 1 else 0.0,
+    }
+
+
+def _histogram(values: list[float], edges: list[float], labels: list[str]) -> list[dict]:
+    """Count values into [edge, next edge) bins; the last bin is closed
+    on both ends so a value exactly on the top edge (e.g. 100% GC)
+    is counted, not dropped."""
+    bins = []
+    for i, label in enumerate(labels):
+        low, high = edges[i], edges[i + 1]
+        if i == len(labels) - 1:
+            count = sum(1 for v in values if low <= v <= high)
+        else:
+            count = sum(1 for v in values if low <= v < high)
+        bins.append(
+            {
+                "bin": label,
+                "reads": count,
+                "percent_of_reads": round(100 * count / len(values), 2)
+                if values
+                else 0.0,
+            }
+        )
+    return bins
+
+
+def length_distribution(records: list[FastqRecord]) -> dict:
+    """Exact read-length counts plus median/quartiles/mode.
+
+    A single sharp peak is normal for untrimmed Illumina data; a long
+    tail of short reads usually means trimming (or adapter read-
+    through) has already happened, which changes how the other
+    numbers should be read.
+    """
+    lengths = [len(r.sequence) for r in records]
+    counts = Counter(lengths)
+    mode_length, mode_reads = sorted(
+        counts.items(), key=lambda item: (-item[1], item[0])
+    )[0]
+    return {
+        **_distribution_stats([float(n) for n in lengths]),
+        "mode_length": mode_length,
+        "mode_reads": mode_reads,
+        "counts": [
+            {
+                "length": length,
+                "reads": counts[length],
+                "percent_of_reads": round(100 * counts[length] / len(records), 2),
+            }
+            for length in sorted(counts)
+        ],
+    }
+
+
+def gc_distribution(records: list[FastqRecord]) -> dict:
+    """Per-read GC percent in 10-point bins (FastQC's Per Sequence GC
+    Content module). Reads with no called bases (all N) have no GC
+    content to plot, so they are counted separately instead of being
+    silently plotted at 0%."""
+    values = []
+    without_called = 0
+    for record in records:
+        seq = record.sequence.upper()
+        called = sum(1 for b in seq if b in "ACGT")
+        if called == 0:
+            without_called += 1
+        else:
+            values.append(100 * sum(1 for b in seq if b in "GC") / called)
+    edges = [float(n) for n in range(0, 101, 10)]
+    labels = [f"{n}-{n + 10}" for n in range(0, 100, 10)]
+    result = {
+        "reads_without_called_bases": without_called,
+        "histogram": _histogram(values, edges, labels),
+    }
+    if values:
+        result.update(_distribution_stats(values))
+    return result
+
+
+def mean_q_distribution(records: list[FastqRecord]) -> dict:
+    """Per-read mean Phred score in 5-point bins (FastQC's Per Sequence
+    Quality Scores module): is low quality spread thinly over every
+    read, or concentrated in a bad subset that filtering can remove?"""
+    values = [r.mean_q for r in records]
+    edges = [float(n) for n in range(0, 45, 5)] + [float("inf")]
+    labels = [f"{n}-{n + 5}" for n in range(0, 40, 5)] + ["40+"]
+    return {
+        **_distribution_stats(values),
+        "histogram": _histogram(values, edges, labels),
+    }
+
+
 def parse_fastq(path: str | Path) -> list[FastqRecord]:
     """Parse a (optionally gzipped) FASTQ file, validating as we go.
 
@@ -378,6 +502,9 @@ def summarise(
         ),
         "low_quality_read_names": low_quality,
         "mean_q_by_position": per_position_q,
+        "length_distribution": length_distribution(records),
+        "gc_distribution": gc_distribution(records),
+        "mean_q_distribution": mean_q_distribution(records),
         "adapter_content": adapter_content(
             records, adapters=adapters, min_match=adapter_min_match
         ),
@@ -413,6 +540,33 @@ def format_report(summary: dict, source: str) -> str:
     if by_pos:
         lines.append(
             f"  mean Q first / last position : {by_pos[0]} / {by_pos[-1]}"
+        )
+    length_dist = summary.get("length_distribution")
+    if length_dist:
+        lines.append(
+            f"  length distribution   : median {length_dist['median']:g} bp "
+            f"(IQR {length_dist['q1']:g}-{length_dist['q3']:g}), "
+            f"mode {length_dist['mode_length']} bp "
+            f"({length_dist['mode_reads']} reads)"
+        )
+    gc_dist = summary.get("gc_distribution")
+    if gc_dist and "mean" in gc_dist:
+        peak_bins = ", ".join(
+            f"{b['bin']}%: {b['reads']}"
+            for b in gc_dist["histogram"]
+            if b["reads"]
+        )
+        lines.append(
+            f"  per-read GC           : mean {gc_dist['mean']}%, "
+            f"median {gc_dist['median']}%, SD {gc_dist['stdev']} "
+            f"(bins {peak_bins})"
+        )
+    q_dist = summary.get("mean_q_distribution")
+    if q_dist:
+        lines.append(
+            f"  per-read mean Q       : median {q_dist['median']:g} "
+            f"(IQR {q_dist['q1']:g}-{q_dist['q3']:g}, "
+            f"range {q_dist['min']:g}-{q_dist['max']:g})"
         )
     for name, stats in summary.get("adapter_content", {}).items():
         lines.append(

@@ -34,6 +34,7 @@ build something small and real, and explain it clearly.
 | 20 | `bioqc/` duplication levels | Exact-duplicate read levels: unique sequences, duplicate-read percentage, FastQC-style level distribution, `--dup-prefix` comparison, 26 unit tests |
 | 21 | Week 3 recap | Summary of Days 15–20: motifs, local alignment, k-mer classification, and building bioqc into a tested FASTQ QC tool |
 | 22 | `bioqc/` real-data validation | bioqc vs FastQC v0.12.1 on a real public FASTQ (ENA ERR969284, 12,709 reads): numbers agreed, and both tools shared an adapter blind spot that real data exposed and a new TruSeq seed fixed |
+| 23 | `bioqc/` distributions | Per-read GC / length / mean-Q histograms with median and quartiles: a synthetic bimodal file with mean GC exactly 50% that almost no read is near; 34 unit tests |
 
 ## Why GC content?
 
@@ -828,6 +829,39 @@ tail) on this file, with a regression test built from the exact
 real read. 27 unit tests pass. Full comparison, reproduction
 commands and honest limits (one small run; no per-tile or k-mer
 modules yet): [`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
+
+## Day 23 — bioqc learns distributions: the average can lie
+
+Day 22 ended with a blind spot that an average hid. Today is the
+general fix: bioqc now reports **distributions**, not just means --
+per-read GC content in 10-point bins, exact read-length counts with
+median/quartiles/mode, and per-read mean quality in 5-point bins
+(FastQC's Per Sequence GC Content, Sequence Length Distribution and
+Per Sequence Quality Scores modules).
+
+To prove why it matters I built `distribution_example.fastq`, a
+labelled synthetic file: 5 AT-rich reads at exactly 20% GC, 5 GC-rich
+reads at exactly 80%, 2 short reads at 50%. Every headline number
+looks healthy -- overall GC 50.0%, per-read mean GC 50.0%, median
+50.0% -- and every one of them is misleading: the histogram is
+bimodal (20-30%: 5 reads, 50-60%: 2, 80-90%: 5; SD 27.39), and only
+2 of 12 reads are near the average. In a real run that shape is the
+signature of two populations mixed together, e.g. contamination --
+invisible in the mean, obvious in the distribution. Length tells the
+same story smaller: mean 18.33 bp, but median and mode are 20 bp
+(10 of 12 reads); two short reads drag the mean.
+
+Details I had to decide and document: quartiles by linear
+interpolation (NumPy's default), population SD (the file is the
+whole run, not a sample), bin edges half-open with the last bin
+closed so a 100%-GC read is counted instead of dropped, and all-N
+reads excluded from the GC histogram (counted separately) instead
+of plotted at a fake 0%. One more subtlety surfaced on the old
+example file: overall GC 58.12% is base-weighted, per-read mean GC
+57.84% weights reads equally -- different questions, both reported.
+34 unit tests pass, including the bimodal file's hand-checked
+numbers. Next: run these distributions on the real ERR969284 file
+and compare the GC histogram with FastQC's.
 
 ## Run it
 

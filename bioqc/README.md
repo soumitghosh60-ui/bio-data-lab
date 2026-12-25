@@ -4,8 +4,10 @@ A small command-line tool that reads a FASTQ file and reports whether
 the reads look trustworthy: read lengths, GC content, Phred quality
 (mean, % of bases ≥ Q20 / ≥ Q30), mean quality by position, the
 reads that fall below a mean-quality threshold you choose, adapter
-content (full adapter matches and partial adapter tails), and
-duplication levels (how many reads are exact copies of another).
+content (full adapter matches and partial adapter tails),
+duplication levels (how many reads are exact copies of another),
+and distributions -- read length, per-read GC and per-read mean
+quality as histograms with median and quartiles, not just averages.
 
 Written with the Python standard library only — no dependencies — as
 part of learning what tools like FastQC actually compute before
@@ -49,6 +51,9 @@ bioqc report -- example.fastq
   reads with mean Q < 20 : 1 (16.67%)
   flagged reads         : read3_low_quality
   mean Q first / last position : 30.0 / 21.67
+  length distribution   : median 20 bp (IQR 20-20), mode 20 bp (6 reads)
+  per-read GC           : mean 57.84%, median 50.0%, SD 18.88 (bins 40-50%: 1, 50-60%: 4, 90-100%: 1)
+  per-read mean Q       : median 27.5 (IQR 21.25-30, range 10-40)
   adapter illumina_universal       : 0.0% of reads (0 full, 0 partial tail)
   adapter illumina_truseq          : 0.0% of reads (0 full, 0 partial tail)
   adapter nextera_transposase      : 0.0% of reads (0 full, 0 partial tail)
@@ -127,6 +132,36 @@ RNA-seq, or an amplicon experiment where every read is meant to cover
 the same locus. The tool reports the level; deciding what it means
 needs the experiment design.
 
+## Distributions: the average can lie
+
+A single mean hides the shape of the data. Mean GC of 50% can mean
+every read sits near 50% -- or half the reads at 20% and half at 80%,
+two populations mixed together (contamination is the classic cause).
+bioqc therefore reports three distributions, matching FastQC's Per
+Sequence GC Content, Sequence Length Distribution and Per Sequence
+Quality Scores modules: per-read GC in 10-point bins, exact length
+counts with median/quartiles/mode, and per-read mean Q in 5-point
+bins. Quartiles use linear interpolation (the NumPy default), the
+standard deviation is the population SD (the file is the whole run,
+not a sample of it), and a read with no called bases (all N) is
+counted separately rather than plotted at 0% GC.
+
+`distribution_example.fastq` is a fourth **synthetic test file**
+built to make the point: 5 AT-rich reads at exactly 20% GC, 5 GC-rich
+reads at exactly 80%, and 2 short reads at 50%. The headline numbers
+look perfectly normal -- overall GC **50.0%**, per-read mean GC
+50.0%, even the median is 50.0% -- while the histogram shows the
+truth: bins 20-30%: 5 reads, 50-60%: 2, 80-90%: 5, with SD 27.39.
+Only 2 of 12 reads are anywhere near the average. The length
+distribution tells its own small story the same way: mean 18.33 bp,
+but median and mode are both 20 bp (10 of 12 reads), with two short
+10 bp reads dragging the mean down.
+
+One weighting subtlety: overall GC (58.12% on `example.fastq`) is
+base-weighted -- longer reads count more -- while per-read mean GC
+(57.84% on the same file) weights every read equally. They answer
+different questions, so the report carries both.
+
 ## Real-data validation (Day 22)
 
 bioqc ran on a real public FASTQ — ENA run **ERR969284**
@@ -148,13 +183,16 @@ default. Full write-up: [real_data_validation.md](real_data_validation.md).
 python -m unittest test_bioqc -v   # or: pytest test_bioqc.py
 ```
 
-27 tests: Phred+33 decoding, GC ignoring N bases, the example files'
+34 tests: Phred+33 decoding, GC ignoring N bases, the example files'
 hand-checked numbers, the borderline-Q20 boundary, adapter full /
 partial-tail / too-short-tail / mid-read cases, duplication counts
 (including the one-base-off near-copy and the prefix comparison),
+distributions (bimodal GC behind a 50% mean, bin edges, all-N reads
+excluded, quartile interpolation),
 and rejection of truncated / mismatched / bad-header files.
 
 ## Next steps
 
-- Per-read GC and length distributions (histograms) for real files
+- Run the new distributions on the real ERR969284 file and compare
+  the GC histogram shape with FastQC's module
 - A larger real run, paired-end data, and a k-mer enrichment check
