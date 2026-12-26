@@ -2,6 +2,7 @@
 (also pytest-compatible:  pytest test_bioqc.py)
 """
 
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +14,7 @@ from bioqc import (
     duplication_levels,
     find_adapter,
     gc_distribution,
+    gc_normality,
     length_distribution,
     mean_q_distribution,
     parse_fastq,
@@ -267,6 +269,55 @@ class TestDistributions(unittest.TestCase):
         self.assertEqual(summary["gc_distribution"]["mean"], 50.0)
         self.assertEqual(summary["length_distribution"]["mode_length"], 20)
         self.assertEqual(summary["mean_q_distribution"]["median"], 30.0)
+
+
+def _bell_records(length, centre_gc_count, sd_counts, scale=200):
+    """Synthetic reads whose GC counts follow a bell curve exactly:
+    for each GC count, a number of reads proportional to the normal
+    density there. Sequence content is just G...GA...A -- only the
+    GC count matters for this check."""
+    records = []
+    for gc_count in range(length + 1):
+        count = round(
+            scale * math.exp(-0.5 * ((gc_count - centre_gc_count) / sd_counts) ** 2)
+        )
+        sequence = "G" * gc_count + "A" * (length - gc_count)
+        records += [
+            FastqRecord(f"gc{gc_count}_{i}", sequence, "I" * length)
+            for i in range(count)
+        ]
+    return records
+
+
+class TestGcNormality(unittest.TestCase):
+    def test_bimodal_synthetic_file_fails(self):
+        # The Day 23 bimodal file (20% / 50% / 80% GC groups) is as
+        # far from a single normal curve as it gets.
+        result = gc_normality(parse_fastq(DISTRIBUTION_EXAMPLE))
+        self.assertEqual(result["verdict"], "fail")
+        self.assertGreater(result["deviation_percent"], 30)
+
+    def test_bell_shaped_gc_counts_pass(self):
+        # 100 bp reads, GC counts bell-shaped around 50.
+        result = gc_normality(_bell_records(100, 50, 5))
+        self.assertEqual(result["verdict"], "pass")
+        self.assertLess(result["deviation_percent"], 15)
+
+    def test_fixed_80bp_reads_are_not_a_quantisation_artefact(self):
+        # 80 bp reads can only have GC percentages in steps of 1.25,
+        # so naive rounding to integer percent creates a sawtooth
+        # histogram and a fake failure. The quantisation-weighted
+        # binning must see the underlying bell shape and pass it --
+        # this is the bug that made real ERR969284 data look like a
+        # 50% deviation instead of FastQC's warn-level 23%.
+        result = gc_normality(_bell_records(80, 40, 4.47))
+        self.assertEqual(result["verdict"], "pass")
+        self.assertLess(result["deviation_percent"], 15)
+
+    def test_summary_includes_gc_normality(self):
+        summary = summarise(parse_fastq(DISTRIBUTION_EXAMPLE))
+        self.assertEqual(summary["gc_normality"]["verdict"], "fail")
+        self.assertEqual(len(summary["gc_normality"]["bins"]), 101)
 
 
 class TestMalformedInput(unittest.TestCase):

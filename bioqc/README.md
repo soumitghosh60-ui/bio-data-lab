@@ -6,8 +6,10 @@ the reads look trustworthy: read lengths, GC content, Phred quality
 reads that fall below a mean-quality threshold you choose, adapter
 content (full adapter matches and partial adapter tails),
 duplication levels (how many reads are exact copies of another),
-and distributions -- read length, per-read GC and per-read mean
-quality as histograms with median and quartiles, not just averages.
+distributions -- read length, per-read GC and per-read mean
+quality as histograms with median and quartiles, not just averages
+-- and a FastQC-style GC normality check (how far the per-read GC
+histogram sits from a normal curve).
 
 Written with the Python standard library only — no dependencies — as
 part of learning what tools like FastQC actually compute before
@@ -53,6 +55,7 @@ bioqc report -- example.fastq
   mean Q first / last position : 30.0 / 21.67
   length distribution   : median 20 bp (IQR 20-20), mode 20 bp (6 reads)
   per-read GC           : mean 57.84%, median 50.0%, SD 18.88 (bins 40-50%: 1, 50-60%: 4, 90-100%: 1)
+  GC normality          : deviation 145.45% from a normal curve (mode 50.5% GC, SD 15.65) -- fail (FastQC-style: warn > 15%, fail > 30%)
   per-read mean Q       : median 27.5 (IQR 21.25-30, range 10-40)
   adapter illumina_universal       : 0.0% of reads (0 full, 0 partial tail)
   adapter illumina_truseq          : 0.0% of reads (0 full, 0 partial tail)
@@ -162,7 +165,47 @@ base-weighted -- longer reads count more -- while per-read mean GC
 (57.84% on the same file) weights every read equally. They answer
 different questions, so the report carries both.
 
-## Real-data validation (Day 22)
+## GC normality: is the histogram one bell curve?
+
+For a uniform whole-genome library, per-read GC percentages form
+roughly a normal curve. FastQC's Per Sequence GC Content module
+fits that curve to the data itself -- centre at the smoothed mode
+of the 1%-bin histogram, spread from the observed counts around
+that mode -- and reports the summed absolute deviation between
+observed and theoretical counts: **above 15% warns, above 30%
+fails**. A second peak or a sharp spike (contamination, adapter
+dimer, an amplicon library) pushes the deviation up. The verdict
+is a prompt to look, not proof of a bad run, and the thresholds are
+calibrated for whole-genome shotgun data; on a 6-read toy file like
+`example.fastq` the "fail" above means nothing at all.
+
+The subtle part is the binning. An 80 bp read can only have GC
+percentages that are multiples of 1.25, so rounding each read to
+the nearest integer percent piles reads into some bins and starves
+their neighbours -- a sawtooth artefact of the binning, not the
+biology. My first implementation did exactly that and reported a
+**50.18% deviation (hard fail)** on the real ERR969284 run, where
+FastQC says warn. The fix is the quantisation-aware weighting
+FastQC's GCModel uses: a read with a given GC count claims every
+integer-percent bin consistent with that count (the percentages
+for count ± 0.5 bases), each weighted by 1 / (how many GC counts
+claim that bin). With that, bioqc reports **23.11% deviation --
+warn**, mode 52.5% GC, SD 9.21, matching FastQC's verdict on the
+same file. The shape behind the number: a sharper peak than the
+fitted curve (weighted count 851 at 53% GC vs 693 expected), a
+heavier AT-rich left tail (20-40% GC bands above expectation) and
+a thinner GC-rich right tail -- a left-skewed distribution, not a
+second population. Per-read GC on this run: mean 49.91%, median
+51.25%, SD 8.82, range 11.39-79.22%; the median sitting above the
+mean is the same skew in one line.
+
+One stated definition difference: the normality check counts GC
+over the full read length (an N base counts as not-GC), as FastQC
+does, while the per-read GC distribution above excludes Ns. On
+ERR969284 there are 3 N bases in 1,011,491, so it changes nothing
+here -- but definitions are what make numbers comparable.
+
+## Real-data validation (Day 22, extended Day 24)
 
 bioqc ran on a real public FASTQ — ENA run **ERR969284**
 (*E. coli*, NextSeq 500, 12,709 reads; MD5 verified against the
@@ -175,7 +218,12 @@ find: 105 reads (0.83%) are adapter-dimer reads starting
 original seed reported 0.0% — FastQC's Adapter Content module
 missed them too, and only its Overrepresented Sequences module
 named the TruSeq adapter. bioqc now screens the TruSeq seed by
-default. Full write-up: [real_data_validation.md](real_data_validation.md).
+default. Day 24 added the distributions and GC normality check
+above on the same file: length median/mode 80 bp (8,767 of 12,709
+reads), per-read mean Q median 32.79 (IQR 30.31-34.29, 9 reads
+below Q20 -- the same 9 FastQC counts), and the 23.11% GC
+deviation (warn) matching FastQC's Per Sequence GC verdict.
+Full write-up: [real_data_validation.md](real_data_validation.md).
 
 ## Tests
 
@@ -183,16 +231,18 @@ default. Full write-up: [real_data_validation.md](real_data_validation.md).
 python -m unittest test_bioqc -v   # or: pytest test_bioqc.py
 ```
 
-34 tests: Phred+33 decoding, GC ignoring N bases, the example files'
+38 tests: Phred+33 decoding, GC ignoring N bases, the example files'
 hand-checked numbers, the borderline-Q20 boundary, adapter full /
 partial-tail / too-short-tail / mid-read cases, duplication counts
 (including the one-base-off near-copy and the prefix comparison),
 distributions (bimodal GC behind a 50% mean, bin edges, all-N reads
-excluded, quartile interpolation),
+excluded, quartile interpolation), GC normality (bimodal file
+fails, bell-shaped GC counts pass, fixed 80 bp reads pass instead
+of tripping the quantisation artefact),
 and rejection of truncated / mismatched / bad-header files.
 
 ## Next steps
 
-- Run the new distributions on the real ERR969284 file and compare
-  the GC histogram shape with FastQC's module
 - A larger real run, paired-end data, and a k-mer enrichment check
+- Per-base sequence content (the other FastQC module that failed
+  on ERR969284)

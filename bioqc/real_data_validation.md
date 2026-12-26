@@ -89,6 +89,41 @@ Fix applied today: bioqc now also screens the TruSeq seed
 the exact real read so the blind spot cannot silently return.
 27 unit tests pass.
 
+## Day 24 update: distributions and GC normality on the same file
+
+Day 23 gave bioqc distributions; today they ran on ERR969284, plus
+a new FastQC-style GC normality check.
+
+| Measure | bioqc | FastQC v0.12.1 |
+|---------|-------|----------------|
+| Length distribution | median/mode 80 bp (8,767 of 12,709 reads, 68.98%), IQR 79-80, shortest 72 | 72-80 bp |
+| Per-read mean Q | median 32.79, IQR 30.31-34.29, range 18.43-36.50; 9 reads below Q20 | 9 reads below Q20 (3 at Q18 + 6 at Q19) |
+| Per-read GC | mean 49.91%, median 51.25%, SD 8.82, range 11.39-79.22% | 49% overall |
+| GC normality deviation | 23.11% -- warn (mode 52.5% GC, SD 9.21) | Per Sequence GC: WARN |
+
+The GC shape is one peak, left-skewed: sharper than the fitted
+normal curve at the centre (weighted count 851 at 53% GC vs 693
+expected), heavier AT-rich tail (the 20-30% and 30-40% bands sit
+above expectation), thinner GC-rich tail (60-80% below). Median
+GC (51.25%) above mean GC (49.91%) says the same thing in one
+line. That is a skew to explain -- genome GC heterogeneity and
+sample composition can both do it -- not a second population and
+not, by itself, a failed run.
+
+The implementation lesson mattered more than the number. My first
+version binned per-read GC by rounding to the nearest integer
+percent and got a **50.18% deviation -- a hard fail** that
+contradicted FastQC's warn. The bug: 80 bp reads can only have GC
+percentages in steps of 1.25, so rounding piles reads into some
+1% bins and starves their neighbours, and the deviation metric
+punishes that sawtooth. FastQC's GCModel avoids it by letting
+each GC count claim every integer bin consistent with it,
+weighted by 1 / (how many counts claim the bin). Implementing
+that weighting brought bioqc to 23.11% -- warn, agreeing with
+FastQC. A regression test pins it: synthetic 80 bp reads with
+bell-shaped GC counts must pass, not trip the artefact. 38 unit
+tests pass.
+
 ## Honest limits
 
 - One small run (12,709 reads) is a first check, not a benchmark.
@@ -97,9 +132,10 @@ the exact real read so the blind spot cannot silently return.
   seed hides the adapter. FastQC's k-mer enrichment module exists
   for this reason; bioqc does not have one yet.
 - FastQC modules bioqc does not attempt: per-tile quality (FAIL on
-  this file), per-base sequence content (FAIL), per-sequence GC
-  (WARN). Those failures are real information about this run that
-  bioqc currently cannot see.
+  this file) and per-base sequence content (FAIL). Those failures
+  are real information about this run that bioqc currently cannot
+  see. Per-sequence GC (WARN) is now covered by the Day 24 check
+  above.
 - Agreement with FastQC is not the same as correctness — today
   both tools shared the adapter blind spot. Cross-checks catch
   implementation errors; only looking at the data itself catches

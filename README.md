@@ -35,6 +35,7 @@ build something small and real, and explain it clearly.
 | 21 | Week 3 recap | Summary of Days 15–20: motifs, local alignment, k-mer classification, and building bioqc into a tested FASTQ QC tool |
 | 22 | `bioqc/` real-data validation | bioqc vs FastQC v0.12.1 on a real public FASTQ (ENA ERR969284, 12,709 reads): numbers agreed, and both tools shared an adapter blind spot that real data exposed and a new TruSeq seed fixed |
 | 23 | `bioqc/` distributions | Per-read GC / length / mean-Q histograms with median and quartiles: a synthetic bimodal file with mean GC exactly 50% that almost no read is near; 34 unit tests |
+| 24 | `bioqc/` GC normality | FastQC-style per-sequence GC normality check on real ERR969284: naive binning manufactured a 50.18% "fail", quantisation-weighted binning gives 23.11% (warn), matching FastQC; 38 unit tests |
 
 ## Why GC content?
 
@@ -862,6 +863,40 @@ example file: overall GC 58.12% is base-weighted, per-read mean GC
 34 unit tests pass, including the bimodal file's hand-checked
 numbers. Next: run these distributions on the real ERR969284 file
 and compare the GC histogram with FastQC's.
+
+## Day 24 — GC normality, and the binning bug that faked a failure
+
+Today the distributions met the real file, and bioqc gained a
+FastQC-style **GC normality check**: fit a normal curve to the
+per-read GC histogram (centre at its smoothed mode, spread from
+the observed counts) and report the summed deviation -- FastQC
+warns above 15% and fails above 30%.
+
+My first implementation reported a **50.18% deviation, a hard
+fail**, on ERR969284 -- where FastQC's Per Sequence GC module says
+WARN. One of us was wrong, and it was me. The bug is quantisation:
+an 80 bp read can only have GC percentages in steps of 1.25, so
+rounding each read to the nearest integer percent piles reads into
+some 1% bins (54% GC: 829 reads) and starves their neighbours
+(53%: 266). The deviation metric then punishes that sawtooth,
+which is an artefact of my binning, not the biology. FastQC's
+GCModel avoids it by letting each GC count claim every
+integer-percent bin consistent with it, weighted by 1 / (how many
+counts claim the bin). Implementing that weighting, bioqc reports
+**23.11% deviation -- warn**, mode 52.5% GC, SD 9.21, agreeing
+with FastQC. A regression test pins the lesson: synthetic 80 bp
+reads with bell-shaped GC counts must pass, not trip the artefact.
+
+The real shape behind the warn: one peak, left-skewed. Per-read GC
+mean 49.91%, median 51.25%, SD 8.82, range 11.39-79.22%; the peak
+is sharper than the fitted curve (weighted count 851 at 53% GC vs
+693 expected), the AT-rich tail is heavier than normal and the
+GC-rich tail thinner. That is a skew to explain, not a second
+population. The other distributions agreed with Day 22's FastQC
+numbers too: length median/mode 80 bp (8,767 of 12,709 reads),
+per-read mean Q median 32.79 (IQR 30.31-34.29), 9 reads below Q20.
+38 unit tests pass. Details:
+[`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
 
 ## Run it
 

@@ -21,6 +21,12 @@ numbers a first QC pass needs:
   A mean GC of 50% can mean every read is near 50%, or half the reads
   at 20% and half at 80% (two populations mixed together, e.g.
   contamination) -- only the distribution tells those apart;
+* a FastQC-style GC normality check: how far the per-read GC
+  histogram sits from a normal curve centred on its own mode
+  (deviation above 15% warns, above 30% fails in FastQC). The
+  binning is quantisation-aware -- see gc_normality() for why naive
+  rounding of GC percentages manufactures a fake failure on
+  fixed-length reads;
 * adapter content: the share of reads containing a known adapter
   sequence, including a partial adapter at the 3' tail (what you get
   when the DNA insert is shorter than the read and sequencing runs
@@ -57,6 +63,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import math
 import statistics
 import sys
 from collections import Counter
@@ -389,6 +396,145 @@ def gc_distribution(records: list[FastqRecord]) -> dict:
     return result
 
 
+_GC_WEIGHT_CACHE: dict[int, list[list[tuple[int, float]]]] = {}
+
+
+def _gc_bin_weights(length: int) -> list[list[tuple[int, float]]]:
+    """For each possible GC count in a read of ``length`` bases, which
+    integer GC-percent bins it contributes to, and with what weight.
+
+    This is the quantisation fix FastQC's GCModel applies, and it
+    matters: an 80 bp read can only have GC percentages that are
+    multiples of 1.25, so rounding each read to the nearest integer
+    percent piles reads into some bins (50, 51, 54, ...) and starves
+    their neighbours (53, 57, ...). The resulting sawtooth is an
+    artefact of the binning, not the biology -- on the real run
+    ERR969284 naive rounding gives a 50.2% deviation from normality
+    (a hard "fail"), while the weighted binning below gives 23.1%
+    ("warn"), matching FastQC's own verdict on the same file.
+
+    The idea: a GC count of ``pos`` in a read of ``length`` bases is
+    consistent with any true GC percentage between the percentages
+    for ``pos - 0.5`` and ``pos + 0.5`` bases, so the read claims
+    every integer bin in that range. Each bin's weight is
+    1 / (how many GC counts claim that bin), which exactly undoes
+    the uneven claiming that fixed read lengths cause.
+    """
+    if length in _GC_WEIGHT_CACHE:
+        return _GC_WEIGHT_CACHE[length]
+
+    def round_half_up(value: float) -> int:
+        return math.floor(value + 0.5)
+
+    ranges = []
+    claiming = [0] * 101
+    for pos in range(length + 1):
+        low = round_half_up((pos - 0.5) * 100 / length)
+        high = round_half_up((pos + 0.5) * 100 / length)
+        low = max(0, min(100, low))
+        high = max(0, min(100, high))
+        ranges.append((low, high))
+        for percent in range(low, high + 1):
+            claiming[percent] += 1
+    weights = [
+        [(percent, 1.0 / claiming[percent]) for percent in range(low, high + 1)]
+        for low, high in ranges
+    ]
+    _GC_WEIGHT_CACHE[length] = weights
+    return weights
+
+
+def gc_normality(records: list[FastqRecord]) -> dict:
+    """FastQC-style per-sequence GC normality check.
+
+    For a uniform whole-genome library, per-read GC percentages form
+    roughly a normal curve. FastQC fits that curve to the data
+    itself -- centre at the (smoothed) mode of the 1%-bin histogram,
+    spread from the observed counts around that mode -- then reports
+    the summed absolute deviation between observed and theoretical
+    counts as a percentage: above 15% warns, above 30% fails. A
+    second peak or a sharp spike (contamination, adapter dimer,
+    amplicon libraries) pushes the deviation up; the verdict is a
+    prompt to look, not proof of a bad run, and it is calibrated for
+    whole-genome shotgun data.
+
+    GC counts here use the full read length as the denominator, as
+    FastQC does (an N base counts as not-GC); gc_distribution()
+    instead excludes Ns. On typical data the difference is tiny --
+    ERR969284 has 3 N bases in 1,011,491 -- but the definitions are
+    stated so the numbers stay comparable.
+    """
+    bins = [0.0] * 101
+    for record in records:
+        seq = record.sequence.upper()
+        if not seq:
+            continue
+        gc_count = sum(1 for base in seq if base in "GC")
+        for percent, weight in _gc_bin_weights(len(seq))[gc_count]:
+            bins[percent] += weight
+    total = sum(bins)
+    if total <= 1:
+        return {"verdict": "not_applicable", "deviation_percent": None}
+
+    mode_bin = max(range(101), key=lambda percent: bins[percent])
+    # Smooth the mode: average the run of adjacent bins that stay
+    # above 90% of the modal count, so a flat-topped peak or a
+    # duplicated spike does not pick an arbitrary centre. If that
+    # run reaches the edge of the scale, keep the modal bin itself.
+    threshold = bins[mode_bin] * 0.9
+    low = mode_bin
+    while low - 1 >= 0 and bins[low - 1] > threshold:
+        low -= 1
+    high = mode_bin
+    while high + 1 <= 100 and bins[high + 1] > threshold:
+        high += 1
+    mode = (low + high) / 2 if low > 0 and high < 100 else float(mode_bin)
+
+    variance = (
+        sum(((percent - mode) ** 2) * bins[percent] for percent in range(101))
+        / (total - 1)
+    )
+    stdev = math.sqrt(variance)
+    if stdev == 0:
+        return {"verdict": "not_applicable", "deviation_percent": None}
+
+    expected = [
+        math.exp(-0.5 * ((percent - mode) / stdev) ** 2)
+        / (stdev * math.sqrt(2 * math.pi))
+        * total
+        for percent in range(101)
+    ]
+    deviation_percent = (
+        100
+        * sum(abs(expected[percent] - bins[percent]) for percent in range(101))
+        / total
+    )
+    if deviation_percent > 30:
+        verdict = "fail"
+    elif deviation_percent > 15:
+        verdict = "warn"
+    else:
+        verdict = "pass"
+    return {
+        "method": "FastQC-style: 1% bins, quantisation-weighted, "
+        "normal curve centred on the smoothed mode",
+        "mode_gc_percent": round(mode, 2),
+        "stdev_around_mode": round(stdev, 2),
+        "deviation_percent": round(deviation_percent, 2),
+        "verdict": verdict,
+        "warn_above_percent": 15,
+        "fail_above_percent": 30,
+        "bins": [
+            {
+                "gc_percent": percent,
+                "weighted_count": round(bins[percent], 2),
+                "expected_count": round(expected[percent], 2),
+            }
+            for percent in range(101)
+        ],
+    }
+
+
 def mean_q_distribution(records: list[FastqRecord]) -> dict:
     """Per-read mean Phred score in 5-point bins (FastQC's Per Sequence
     Quality Scores module): is low quality spread thinly over every
@@ -504,6 +650,7 @@ def summarise(
         "mean_q_by_position": per_position_q,
         "length_distribution": length_distribution(records),
         "gc_distribution": gc_distribution(records),
+        "gc_normality": gc_normality(records),
         "mean_q_distribution": mean_q_distribution(records),
         "adapter_content": adapter_content(
             records, adapters=adapters, min_match=adapter_min_match
@@ -560,6 +707,16 @@ def format_report(summary: dict, source: str) -> str:
             f"  per-read GC           : mean {gc_dist['mean']}%, "
             f"median {gc_dist['median']}%, SD {gc_dist['stdev']} "
             f"(bins {peak_bins})"
+        )
+    normality = summary.get("gc_normality")
+    if normality and normality.get("deviation_percent") is not None:
+        lines.append(
+            f"  GC normality          : deviation "
+            f"{normality['deviation_percent']}% from a normal curve "
+            f"(mode {normality['mode_gc_percent']:g}% GC, "
+            f"SD {normality['stdev_around_mode']:g}) -- "
+            f"{normality['verdict']} "
+            f"(FastQC-style: warn > 15%, fail > 30%)"
         )
     q_dist = summary.get("mean_q_distribution")
     if q_dist:
