@@ -27,6 +27,14 @@ numbers a first QC pass needs:
   binning is quantisation-aware -- see gc_normality() for why naive
   rounding of GC percentages manufactures a fake failure on
   fixed-length reads;
+* per-base sequence content: the A/C/G/T/N share at each position
+  in the read. In an unbiased library A tracks T and G tracks C at
+  every position (they are complementary pairs), so FastQC warns
+  when a pair differs by more than 10 percentage points at any
+  position and fails above 20. A fixed primer, random-hexamer
+  priming bias, adapter read-through or a trimming artefact all
+  show up here first -- and an overall composition can look
+  perfectly balanced while one position is completely wrong;
 * adapter content: the share of reads containing a known adapter
   sequence, including a partial adapter at the 3' tail (what you get
   when the DNA insert is shorter than the read and sequencing runs
@@ -548,6 +556,75 @@ def mean_q_distribution(records: list[FastqRecord]) -> dict:
     }
 
 
+def base_content_by_position(records: list[FastqRecord]) -> dict:
+    """A/C/G/T/N share at each read position (FastQC's Per Base
+    Sequence Content module).
+
+    Percentages use the reads covering that position as the
+    denominator, N and any other symbol included, so the shares at
+    a position sum to 100% and a position reached by only a few
+    long reads is visibly based on fewer reads. FastQC groups long
+    reads into position bins; bioqc reports every position, which
+    keeps a single bad cycle visible instead of averaged into its
+    neighbours (at the cost of a longer JSON report on long reads).
+
+    The verdict follows FastQC: warn when A vs T or G vs C differ
+    by more than 10 percentage points at any position, fail above
+    20. The pairs are the point -- overall GC can be exactly right
+    while A and T are wildly unbalanced at one end of the read.
+    """
+    max_len = max((len(r.sequence) for r in records), default=0)
+    positions = []
+    for pos in range(max_len):
+        counts = Counter(
+            r.sequence[pos].upper() for r in records if len(r.sequence) > pos
+        )
+        covering = sum(counts.values())
+        percent = {
+            base: round(100 * counts.get(base, 0) / covering, 2)
+            for base in "ACGTN"
+        }
+        percent["other"] = round(
+            100
+            * sum(n for base, n in counts.items() if base not in "ACGTN")
+            / covering,
+            2,
+        )
+        at_difference = round(abs(percent["A"] - percent["T"]), 2)
+        gc_difference = round(abs(percent["G"] - percent["C"]), 2)
+        worst = max(at_difference, gc_difference)
+        positions.append(
+            {
+                "position": pos + 1,
+                "reads_covering": covering,
+                "percent": percent,
+                "a_t_difference_percent": at_difference,
+                "g_c_difference_percent": gc_difference,
+                "verdict": "fail" if worst > 20 else "warn" if worst > 10 else "pass",
+            }
+        )
+    warn_positions = [p["position"] for p in positions if p["verdict"] == "warn"]
+    fail_positions = [p["position"] for p in positions if p["verdict"] == "fail"]
+    worst_position = max(
+        positions,
+        key=lambda p: max(
+            p["a_t_difference_percent"], p["g_c_difference_percent"]
+        ),
+        default=None,
+    )
+    return {
+        "method": "percent of reads covering each position; "
+        "FastQC-style pair differences (warn > 10 points, fail > 20)",
+        "verdict": "fail" if fail_positions else "warn" if warn_positions else "pass",
+        "warn_above_percent": 10,
+        "fail_above_percent": 20,
+        "warn_positions": warn_positions,
+        "fail_positions": fail_positions,
+        "worst_position": worst_position,
+        "positions": positions,
+    }
+
+
 def parse_fastq(path: str | Path) -> list[FastqRecord]:
     """Parse a (optionally gzipped) FASTQ file, validating as we go.
 
@@ -648,6 +725,7 @@ def summarise(
         ),
         "low_quality_read_names": low_quality,
         "mean_q_by_position": per_position_q,
+        "base_content_by_position": base_content_by_position(records),
         "length_distribution": length_distribution(records),
         "gc_distribution": gc_distribution(records),
         "gc_normality": gc_normality(records),
@@ -725,6 +803,29 @@ def format_report(summary: dict, source: str) -> str:
             f"(IQR {q_dist['q1']:g}-{q_dist['q3']:g}, "
             f"range {q_dist['min']:g}-{q_dist['max']:g})"
         )
+    base_content = summary.get("base_content_by_position")
+    if base_content and base_content.get("worst_position"):
+        worst = base_content["worst_position"]
+        pct = worst["percent"]
+        lines.append(
+            f"  per-base content      : {base_content['verdict']} "
+            f"(worst position {worst['position']}: "
+            f"A {pct['A']:g}% / C {pct['C']:g}% / "
+            f"G {pct['G']:g}% / T {pct['T']:g}% / N {pct['N']:g}%, "
+            f"A-T difference {worst['a_t_difference_percent']:g} points, "
+            f"G-C difference {worst['g_c_difference_percent']:g} points; "
+            f"FastQC-style: warn > 10, fail > 20)"
+        )
+        if base_content["fail_positions"]:
+            lines.append(
+                "    fail positions      : "
+                + ", ".join(str(p) for p in base_content["fail_positions"])
+            )
+        if base_content["warn_positions"]:
+            lines.append(
+                "    warn positions      : "
+                + ", ".join(str(p) for p in base_content["warn_positions"])
+            )
     for name, stats in summary.get("adapter_content", {}).items():
         lines.append(
             f"  adapter {name:<24} : {stats['percent_of_reads']}% of reads "

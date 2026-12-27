@@ -124,6 +124,51 @@ FastQC. A regression test pins it: synthetic 80 bp reads with
 bell-shaped GC counts must pass, not trip the artefact. 38 unit
 tests pass.
 
+## Day 25 update: per-base content, and the position with no A
+
+FastQC's Per Base Sequence Content module failed on this file;
+until today bioqc could not see why. Now it can, and the failure
+is a single position.
+
+| Measure | bioqc | FastQC v0.12.1 |
+|---------|-------|----------------|
+| Per-base content, positions 1–79 | all pass (max A–T difference 4.81 points at position 1; max G–C difference 3.98 at position 4) | — |
+| Per-base content, position 80 | A 0.00% / C 36.57% / G 29.14% / T 34.29% over 8,767 reads; A–T difference 34.29 points — fail | Per Base Sequence Content: FAIL |
+| Overall composition | A 25.69% / C 25.05% / G 24.86% / T 24.40% | GC 49% |
+
+Position 80 contains **not one A in 8,767 bases**. The rest of the
+read is unremarkable: mild first-cycle bias (position 1: A 27.27%
+vs T 22.46%) of the kind random priming and fragmentation produce,
+settling to near-equal shares within a few cycles. The overall
+composition is balanced because one position in eighty cannot move
+the average -- which is the entire reason per-position checks exist
+alongside overall ones.
+
+What removed the terminal As is not identifiable from the FASTQ
+alone, and I am not going to guess a named tool. The constraints
+any explanation must fit: lengths vary 72–80 bp; among 80 bp reads
+A is already depleted at position 79 (18.0% vs ~25% elsewhere) and
+absent at 80; shorter reads still end in A (32.4% of 79 bp reads),
+so a simple poly-A trim -- which would leave no read ending in A --
+does not fit; and no basecaller refuses to call one base on one
+cycle only. Some 3′ processing step before archiving, acting
+differently depending on the terminal bases, is the shape of the
+answer; the study's processing record would be needed to name it.
+For downstream use the practical point is smaller: the last cycle
+of full-length reads carries no A information, so trimming the
+final base (or treating position 80 as missing) is safer than
+trusting it.
+
+Definitions, stated so the numbers stay comparable: percentages
+use reads covering each position (N in the denominator; this file
+has 3 N bases total, none at position 80), every position is
+reported instead of FastQC's position bins, and FastQC's
+thresholds are strict -- a pair difference of exactly 10 points
+passes, exactly 20 warns. A synthetic control
+(`base_content_example.fastq`, 4 reads with a fixed A at position
+1 and balanced positions 2–8) fails at position 1 only, as
+designed. 43 unit tests pass.
+
 ## Honest limits
 
 - One small run (12,709 reads) is a first check, not a benchmark.
@@ -132,10 +177,10 @@ tests pass.
   seed hides the adapter. FastQC's k-mer enrichment module exists
   for this reason; bioqc does not have one yet.
 - FastQC modules bioqc does not attempt: per-tile quality (FAIL on
-  this file) and per-base sequence content (FAIL). Those failures
-  are real information about this run that bioqc currently cannot
-  see. Per-sequence GC (WARN) is now covered by the Day 24 check
-  above.
+  this file). That failure is real information about this run that
+  bioqc currently cannot see. Per-sequence GC (WARN) is covered by
+  the Day 24 check and per-base sequence content (FAIL) by the
+  Day 25 check above; both now agree with FastQC's verdicts.
 - Agreement with FastQC is not the same as correctness — today
   both tools shared the adapter blind spot. Cross-checks catch
   implementation errors; only looking at the data itself catches

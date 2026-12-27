@@ -36,6 +36,7 @@ build something small and real, and explain it clearly.
 | 22 | `bioqc/` real-data validation | bioqc vs FastQC v0.12.1 on a real public FASTQ (ENA ERR969284, 12,709 reads): numbers agreed, and both tools shared an adapter blind spot that real data exposed and a new TruSeq seed fixed |
 | 23 | `bioqc/` distributions | Per-read GC / length / mean-Q histograms with median and quartiles: a synthetic bimodal file with mean GC exactly 50% that almost no read is near; 34 unit tests |
 | 24 | `bioqc/` GC normality | FastQC-style per-sequence GC normality check on real ERR969284: naive binning manufactured a 50.18% "fail", quantisation-weighted binning gives 23.11% (warn), matching FastQC; 38 unit tests |
+| 25 | `bioqc/` per-base content | Per-position A/C/G/T/N content with FastQC pair-difference verdicts: on real ERR969284 positions 1–79 all pass but position 80 has 0% A (fail, matching FastQC), hidden by balanced overall composition; 43 unit tests |
 
 ## Why GC content?
 
@@ -896,6 +897,48 @@ population. The other distributions agreed with Day 22's FastQC
 numbers too: length median/mode 80 bp (8,767 of 12,709 reads),
 per-read mean Q median 32.79 (IQR 30.31-34.29), 9 reads below Q20.
 38 unit tests pass. Details:
+[`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
+
+## Day 25 — Per-base content: the position with no A at all
+
+bioqc gained FastQC's Per Base Sequence Content check: the
+A/C/G/T/N share at every read position, judged by complementary
+pairs -- A should track T and G should track C, so a pair differing
+by more than 10 percentage points at any position warns, more than
+20 fails. A fixed primer, random-priming bias or a trimming
+artefact shows up here before anywhere else.
+
+On the real ERR969284 file this explains FastQC's FAIL verdict on
+that module, and the culprit is a single position. Positions 1–79
+all pass comfortably (largest A–T difference 4.81 points at
+position 1, largest G–C difference 3.98 at position 4 -- mild
+first-cycle bias, nothing more). Position 80, reached by the
+8,767 full-length reads, is **A 0.00% / C 36.57% / G 29.14% /
+T 34.29%**: not one A among 8,767 bases, an A–T difference of
+34.29 points. Yet the overall composition looks textbook-balanced
+(A 25.69%, C 25.05%, G 24.86%, T 24.40%) -- one position in eighty
+cannot move the average, which is exactly why this check exists.
+
+What removed the terminal As? Honestly, I don't know yet. The
+pattern -- variable lengths 72–80 bp, A depleted at position 79
+among 80 bp reads (18.0%) and absent at 80, but present as the
+last base of shorter reads -- is consistent with some processing
+step acting at the 3′ end before the file was archived, not with
+sequencing chemistry (no basecaller refuses to call A on one cycle
+only). A simple poly-A trim does not fit either, since shorter
+reads still end in A. Naming the mechanism needs the study's
+processing record, not more staring at the FASTQ; the check's job
+is to make the anomaly impossible to miss, and it does.
+
+The synthetic control is `base_content_example.fastq` (labelled
+sample data): 4 reads that all start with A, like a fixed primer,
+with positions 2–8 exactly balanced. bioqc fails position 1 only
+(A 100%, A–T difference 100 points) and passes the rest -- the
+verdict points at the primer, not at the whole file. Definitions
+stated in the code: percentages use reads covering each position
+(N included in the denominator), every position is reported rather
+than FastQC's position bins, and the 10/20 thresholds are strict
+("more than", so exactly 10 passes). 43 unit tests pass. Details:
 [`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
 
 ## Run it

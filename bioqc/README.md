@@ -8,8 +8,10 @@ content (full adapter matches and partial adapter tails),
 duplication levels (how many reads are exact copies of another),
 distributions -- read length, per-read GC and per-read mean
 quality as histograms with median and quartiles, not just averages
--- and a FastQC-style GC normality check (how far the per-read GC
-histogram sits from a normal curve).
+-- a FastQC-style GC normality check (how far the per-read GC
+histogram sits from a normal curve), and per-base sequence content
+(the A/C/G/T/N share at each read position, judged by
+complementary pairs).
 
 Written with the Python standard library only — no dependencies — as
 part of learning what tools like FastQC actually compute before
@@ -57,6 +59,8 @@ bioqc report -- example.fastq
   per-read GC           : mean 57.84%, median 50.0%, SD 18.88 (bins 40-50%: 1, 50-60%: 4, 90-100%: 1)
   GC normality          : deviation 145.45% from a normal curve (mode 50.5% GC, SD 15.65) -- fail (FastQC-style: warn > 15%, fail > 30%)
   per-read mean Q       : median 27.5 (IQR 21.25-30, range 10-40)
+  per-base content      : fail (worst position 2: A 0% / C 100% / G 0% / T 0% / N 0%, A-T difference 0 points, G-C difference 100 points; FastQC-style: warn > 10, fail > 20)
+    fail positions      : 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
   adapter illumina_universal       : 0.0% of reads (0 full, 0 partial tail)
   adapter illumina_truseq          : 0.0% of reads (0 full, 0 partial tail)
   adapter nextera_transposase      : 0.0% of reads (0 full, 0 partial tail)
@@ -205,7 +209,47 @@ does, while the per-read GC distribution above excludes Ns. On
 ERR969284 there are 3 N bases in 1,011,491, so it changes nothing
 here -- but definitions are what make numbers comparable.
 
-## Real-data validation (Day 22, extended Day 24)
+## Per-base sequence content: pairs should track each other
+
+Overall composition is an average over every position, so it can
+look balanced while one end of the read is badly biased. FastQC's
+Per Base Sequence Content module instead plots the A/C/G/T/N share
+at each position and judges the complementary pairs: A should
+track T and G should track C, so a pair differing by **more than
+10 percentage points at any position warns, more than 20 fails**.
+A fixed primer or barcode, random-hexamer priming bias, adapter
+read-through and trimming artefacts all appear here first.
+
+bioqc reports every position (FastQC groups long reads into
+position bins, which can average one bad cycle into its
+neighbours), with percentages over the reads covering that
+position -- N included in the denominator, so shares sum to 100%
+and late positions visibly rest on fewer reads when lengths vary.
+The JSON report carries the full per-position table; the text
+report names the worst position and lists warn/fail positions.
+
+`base_content_example.fastq` is a **synthetic test file** for this:
+4 reads that all start with A, as a fixed primer would cause, with
+positions 2–8 exactly balanced (one of each base per position).
+bioqc fails position 1 only (A 100%, A–T difference 100 points)
+and passes positions 2–8 -- the verdict points at the primer, not
+the whole file. On the 6-read `example.fastq` above every position
+"fails", which means nothing: hand-made repeat reads are not a
+library, and the thresholds assume thousands of reads.
+
+On real ERR969284 this check explains FastQC's FAIL on the module:
+positions 1–79 all pass (largest A–T difference 4.81 points,
+largest G–C difference 3.98), but position 80 -- reached by the
+8,767 full-length reads -- is **A 0.00% / C 36.57% / G 29.14% /
+T 34.29%**, an A–T difference of 34.29 points, while the overall
+composition is balanced (A 25.69%, T 24.40%). No basecaller
+refuses A on one cycle only, so some 3′ processing step before
+archiving is the likely cause; which one is not identifiable from
+the FASTQ alone (a simple poly-A trim does not fit, since shorter
+reads still end in A). See
+[real_data_validation.md](real_data_validation.md).
+
+## Real-data validation (Day 22, extended Days 24–25)
 
 bioqc ran on a real public FASTQ — ENA run **ERR969284**
 (*E. coli*, NextSeq 500, 12,709 reads; MD5 verified against the
@@ -223,6 +267,10 @@ above on the same file: length median/mode 80 bp (8,767 of 12,709
 reads), per-read mean Q median 32.79 (IQR 30.31-34.29, 9 reads
 below Q20 -- the same 9 FastQC counts), and the 23.11% GC
 deviation (warn) matching FastQC's Per Sequence GC verdict.
+Day 25 added per-base sequence content on the same file:
+positions 1–79 pass, position 80 has 0% A among 8,767 reads
+(A–T difference 34.29 points, fail), matching FastQC's Per Base
+Sequence Content FAIL and locating it in a single position.
 Full write-up: [real_data_validation.md](real_data_validation.md).
 
 ## Tests
@@ -231,18 +279,20 @@ Full write-up: [real_data_validation.md](real_data_validation.md).
 python -m unittest test_bioqc -v   # or: pytest test_bioqc.py
 ```
 
-38 tests: Phred+33 decoding, GC ignoring N bases, the example files'
+43 tests: Phred+33 decoding, GC ignoring N bases, the example files'
 hand-checked numbers, the borderline-Q20 boundary, adapter full /
 partial-tail / too-short-tail / mid-read cases, duplication counts
 (including the one-base-off near-copy and the prefix comparison),
 distributions (bimodal GC behind a 50% mean, bin edges, all-N reads
 excluded, quartile interpolation), GC normality (bimodal file
 fails, bell-shaped GC counts pass, fixed 80 bp reads pass instead
-of tripping the quantisation artefact),
+of tripping the quantisation artefact), per-base content (fixed
+first base fails at position 1 only, strict 10/20 thresholds, N in
+the denominator, shorter reads dropping out of later positions),
 and rejection of truncated / mismatched / bad-header files.
 
 ## Next steps
 
 - A larger real run, paired-end data, and a k-mer enrichment check
-- Per-base sequence content (the other FastQC module that failed
-  on ERR969284)
+- Per-tile quality (the remaining FastQC module that failed on
+  ERR969284; needs tile coordinates from the read names)

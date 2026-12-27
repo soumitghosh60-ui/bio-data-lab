@@ -11,6 +11,7 @@ from bioqc import (
     FastqError,
     FastqRecord,
     adapter_content,
+    base_content_by_position,
     duplication_levels,
     find_adapter,
     gc_distribution,
@@ -25,6 +26,7 @@ EXAMPLE = Path(__file__).with_name("example.fastq")
 ADAPTER_EXAMPLE = Path(__file__).with_name("adapter_example.fastq")
 DUPLICATION_EXAMPLE = Path(__file__).with_name("duplication_example.fastq")
 DISTRIBUTION_EXAMPLE = Path(__file__).with_name("distribution_example.fastq")
+BASE_CONTENT_EXAMPLE = Path(__file__).with_name("base_content_example.fastq")
 
 
 class TestPhred(unittest.TestCase):
@@ -318,6 +320,66 @@ class TestGcNormality(unittest.TestCase):
         summary = summarise(parse_fastq(DISTRIBUTION_EXAMPLE))
         self.assertEqual(summary["gc_normality"]["verdict"], "fail")
         self.assertEqual(len(summary["gc_normality"]["bins"]), 101)
+
+
+class TestBaseContentByPosition(unittest.TestCase):
+    def test_fixed_first_base_fails_only_at_position_1(self):
+        # Synthetic primer-bias file: every read starts with A,
+        # positions 2-8 are exactly balanced (one of each base).
+        result = base_content_by_position(parse_fastq(BASE_CONTENT_EXAMPLE))
+        self.assertEqual(result["verdict"], "fail")
+        self.assertEqual(result["fail_positions"], [1])
+        self.assertEqual(result["warn_positions"], [])
+        first = result["positions"][0]
+        self.assertEqual(first["percent"]["A"], 100.0)
+        self.assertEqual(first["percent"]["T"], 0.0)
+        self.assertEqual(first["a_t_difference_percent"], 100.0)
+        for position in result["positions"][1:]:
+            self.assertEqual(position["verdict"], "pass")
+            self.assertEqual(position["percent"]["A"], 25.0)
+
+    def test_warn_and_fail_thresholds_are_strictly_above(self):
+        # 20 reads, one position: A-T difference of exactly 10
+        # points passes, 20 warns, above 20 fails (FastQC wording
+        # is "more than", so the boundary itself is not flagged).
+        def records(a_count, t_count):
+            seqs = ["A"] * a_count + ["T"] * t_count
+            seqs += ["C", "G"] * ((20 - a_count - t_count) // 2)
+            return [FastqRecord(f"r{i}", s, "I") for i, s in enumerate(seqs)]
+
+        self.assertEqual(base_content_by_position(records(6, 4))["verdict"], "pass")
+        self.assertEqual(base_content_by_position(records(7, 3))["verdict"], "warn")
+        self.assertEqual(base_content_by_position(records(8, 2))["verdict"], "fail")
+
+    def test_n_bases_count_in_the_denominator(self):
+        records = [
+            FastqRecord("r1", "AN", "II"),
+            FastqRecord("r2", "TN", "II"),
+            FastqRecord("r3", "CN", "II"),
+            FastqRecord("r4", "GN", "II"),
+        ]
+        result = base_content_by_position(records)
+        self.assertEqual(result["positions"][1]["percent"]["N"], 100.0)
+        self.assertEqual(result["verdict"], "pass")
+
+    def test_shorter_reads_drop_out_of_later_positions(self):
+        records = [
+            FastqRecord("long", "ACGT", "IIII"),
+            FastqRecord("short", "AC", "II"),
+            FastqRecord("lower", "acgt", "IIII"),
+        ]
+        result = base_content_by_position(records)
+        self.assertEqual(
+            [p["reads_covering"] for p in result["positions"]], [3, 3, 2, 2]
+        )
+        # Lowercase bases count as their uppercase selves.
+        self.assertEqual(result["positions"][0]["percent"]["A"], 100.0)
+
+    def test_summary_includes_base_content(self):
+        summary = summarise(parse_fastq(BASE_CONTENT_EXAMPLE))
+        content = summary["base_content_by_position"]
+        self.assertEqual(content["worst_position"]["position"], 1)
+        self.assertEqual(len(content["positions"]), 8)
 
 
 class TestMalformedInput(unittest.TestCase):
