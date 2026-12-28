@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="344" viewBox="0 0 900 344" role="img" aria-labelledby="t d">
+<title id="t">Restoring flowers at the 16 mm boundary</title>
+<desc id="d">Starting with 106 flowers, restore one to seven of the seven flowers with 16 mm petals. The pooled correlation is negative for 4 of 7 single additions, 19 of 21 pairs, and all subsets of three or more.</desc>
+<rect width="900" height="344" rx="16" fill="#102638"/>
+<g font-family="Liberation Sans, Arial, sans-serif" fill="#f1f7f8">
+<text x="36" y="40" font-size="18" letter-spacing="2" fill="#7fe2cc" font-weight="700">IRIS   /   SAMPLING SENSITIVITY</text>
+<text x="36" y="80" font-size="30" font-weight="700">How often did the correlation turn negative?</text>
+<text x="36" y="111" font-size="20" fill="#cee0eb">Each fraction counts the subsets with a negative correlation.</text>
+<g text-anchor="middle" font-size="21">
+<g transform="translate(108 0)"><rect x="-38" y="165" width="76" height="91" rx="4" fill="#365266"/><rect x="-38" y="204.000" width="76" height="52.000" rx="4" fill="#ffbf82"/><text y="153" font-weight="700">4/7</text><text y="284">1</text></g>
+<g transform="translate(222 0)"><rect x="-38" y="165" width="76" height="91" rx="4" fill="#365266"/><rect x="-38" y="173.667" width="76" height="82.333" rx="4" fill="#ffbf82"/><text y="153" font-weight="700">19/21</text><text y="284">2</text></g>
+<g transform="translate(336 0)"><rect x="-38" y="165" width="76" height="91" rx="4" fill="#365266"/><rect x="-38" y="165.000" width="76" height="91.000" rx="4" fill="#61dfc3"/><text y="153" font-weight="700">35/35</text><text y="284">3</text></g>
+<g transform="translate(450 0)"><rect x="-38" y="165" width="76" height="91" rx="4" fill="#365266"/><rect x="-38" y="165.000" width="76" height="91.000" rx="4" fill="#61dfc3"/><text y="153" font-weight="700">35/35</text><text y="284">4</text></g>
+<g transform="translate(564 0)"><rect x="-38" y="165" width="76" height="91" rx="4" fill="#365266"/><rect x="-38" y="165.000" width="76" height="91.000" rx="4" fill="#61dfc3"/><text y="153" font-weight="700">21/21</text><text y="284">5</text></g>
+<g transform="translate(678 0)"><rect x="-38" y="165" width="76" height="91" rx="4" fill="#365266"/><rect x="-38" y="165.000" width="76" height="91.000" rx="4" fill="#61dfc3"/><text y="153" font-weight="700">7/7</text><text y="284">6</text></g>
+<g transform="translate(792 0)"><rect x="-38" y="165" width="76" height="91" rx="4" fill="#365266"/><rect x="-38" y="165.000" width="76" height="91.000" rx="4" fill="#61dfc3"/><text y="153" font-weight="700">1/1</text><text y="284">7</text></g>
+<text x="450" y="323" fill="#cee0eb">Number of flowers with 16 mm petals added back</text>
+</g></g></svg>
