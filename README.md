@@ -4,6 +4,12 @@ I’m [Soumit Ghosh](https://github.com/soumitghosh60-ui). I’m learning data s
 
 [Project index](#projects) · [Try an example](#try-an-example) · [bioqc](bioqc/README.md) · [ORCID](https://orcid.org/0009-0007-3998-7315)
 
+## Featured study
+
+**[Selective omission of short petals in the Iris dataset](studies/iris-selection/README.md)**
+
+How much can seven flowers change a result? This [analysis](studies/iris-selection/iris_selection.py) checks every subset of the seven flowers at a measurement boundary and compares the result with 15,890,700 samples of the same species composition.
+
 ## Where to start
 
 - **[Exploring Iris](iris_visuals.py)** — Why does a correlation change sign when you group flowers by species? [See the three charts explained](#day-10).
