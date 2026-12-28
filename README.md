@@ -1,42 +1,69 @@
-# 🧬 Bio Data Lab
+# Bio Data Lab
 
-By **Soumit Ghosh** · [![ORCID](https://img.shields.io/badge/ORCID-0009--0007--3998--7315-A6CE39?style=flat&logo=orcid&logoColor=white)](https://orcid.org/0009-0007-3998-7315)
+I’m [Soumit Ghosh](https://github.com/soumitghosh60-ui). I’m learning data science through biology, one Python project at a time. I use public datasets and labelled simulations to ask a question, check the result and explain what I can conclude.
 
-Small, consistent Python projects where **data science meets biology** —
-built one day at a time as I learn both fields.
+[Project index](#projects) · [Try an example](#try-an-example) · [bioqc](bioqc/README.md) · [ORCID](https://orcid.org/0009-0007-3998-7315)
 
-The long-term goal: bioinformatics. The method: show up every day,
-build something small and real, and explain it clearly.
+## Where to start
+
+- **[Exploring Iris](iris_visuals.py)** — Why does a correlation change sign when you group flowers by species? [See the three charts explained](#day-10).
+- **[Cleaning bird observations](data_cleaning.py)** — Follow 20 simulated records through date parsing, name matching and duplicate removal. [Read the cleaning report](#day-8).
+- **[Plant growth](plant_growth_analysis.py)** — Compare the effect of fertiliser in two lighting conditions using simulated data. [See what the average hides](#day-12).
+- **[bioqc](bioqc/README.md)** — A Python command-line project with [unit tests](bioqc/test_bioqc.py) and a [comparison with FastQC](bioqc/real_data_validation.md) on one public dataset.
+
+## Try an example
+
+From the repository root, use Python 3.10+ in a virtual environment. The bird example needs only pandas and generates its own sample data.
+
+```bash
+python -m pip install "pandas>=2.0"
+python data_cleaning.py
+```
+
+Expect **12 observations and 95 birds**. The script rejects three invalid counts and removes five duplicate rows. It writes `species_observations_raw.csv` and `species_observations_clean.csv` in the current directory, replacing any files with those names.
+
+For the Iris charts, install the plotting libraries as well. The first run needs internet access unless Seaborn already has Iris cached.
+
+```bash
+python -m pip install matplotlib "seaborn>=0.13"
+python iris_visuals.py
+```
+
+Look for a pair plot, violin plots and a correlation heatmap in the three generated PNG files.
 
 ## Projects
 
+Select a day for the notes or a project name for the source. The weekly recaps summarise [week 1](#day-7), [week 2](#day-14) and [week 3](#day-21).
+
 | # | Project | What it does |
 |---|---------|--------------|
-| 1 | `dna_toolkit.py` | Basic DNA sequence analysis: base counts, GC content, transcription to mRNA, reverse complement |
-| 2 | `iris_exploration.py` | Exploring biology's classic Iris dataset with Pandas: per-species means, feature separation, correlation, scatter plot |
-| 3 | `protein_analysis.py` | Amino-acid composition of real human insulin (UniProt P01308): counts, chemical groups, molecular weight, disulfide bonds |
-| 4 | `growth_curve.py` | Bacterial growth curve: doubling time from the log phase, logistic model with carrying capacity, chart |
-| 5 | `numpy_measurements.py` | NumPy statistics on leaf-length measurements (sample data): descriptive stats, coefficient of variation, z-scores, Cohen's d, box plot |
-| 6 | `punnett.py` | Mendelian genetics: Punnett squares (monohybrid 3:1, dihybrid 9:3:3:1) + a 10,000-offspring simulator with a chi-square check |
-| 7 | Week 1 recap | Summary of Days 1–6: the numbers, and the five lessons the week taught me |
-| 8 | `data_cleaning.py` | Cleaning a messy species-observation CSV (sample data): 20 rows in, 12 clean rows out — standardised names, parsed dates, dropped bad counts and duplicates |
-| 9 | `enzyme_kinetics.py` | Enzyme kinetics: fitting Vmax and Km to a Michaelis–Menten curve (sample data) and why the Lineweaver–Burk plot is a trap |
-| 10 | `iris_visuals.py` | Seaborn visual exploration of Iris: pair plot, violin distributions, correlation heatmap — and why pooled correlations can lie |
-| 11 | `hardy_weinberg.py` | Population genetics simulator: Hardy–Weinberg equilibrium in one generation, genetic drift in small vs large populations, and why harmful recessive alleles hide |
-| 12 | `plant_growth_analysis.py` | End-to-end mini analysis (sample data): does fertiliser help equally in low and high light? Interaction contrast, two-way ANOVA from scratch, and why the pooled average misleads |
-| 13 | `sequence_alignment.py` | Needleman–Wunsch global alignment from scratch: human vs bovine insulin, a simulated deletion, and a shuffled-sequence control |
-| 14 | Week 2 recap | Summary of Days 8–13: messy data, honest fits, grouping traps, drift, interactions and alignment |
-| 15 | `motif_finding.py` | Motif discovery from scratch (sample data): enriched k-mers, a position weight matrix refined by a scan–rebuild loop, and a shuffled-sequence control |
-| 16 | `local_alignment.py` | Smith–Waterman local alignment from scratch: a shared domain hidden in unrelated flanks (sample data), insulin again, and a shuffled control |
-| 17 | `kmer_classifier.py` | k-mer Naive Bayes species classifier from scratch (sample data): GC-only baseline, k sweep, read-length decay, shuffled-sequence control |
-| 18 | `bioqc/` | FASTQ quality-control CLI tool from scratch (stdlib only): strict parser, Phred/Q20/Q30, GC, per-position quality, JSON report, 11 unit tests |
-| 19 | `bioqc/` adapter check | Adapter-content screening: full and partial-tail matches for Illumina/Nextera seeds, an 8 bp minimum-match threshold, custom `--adapter`, 18 unit tests |
-| 20 | `bioqc/` duplication levels | Exact-duplicate read levels: unique sequences, duplicate-read percentage, FastQC-style level distribution, `--dup-prefix` comparison, 26 unit tests |
-| 21 | Week 3 recap | Summary of Days 15–20: motifs, local alignment, k-mer classification, and building bioqc into a tested FASTQ QC tool |
-| 22 | `bioqc/` real-data validation | bioqc vs FastQC v0.12.1 on a real public FASTQ (ENA ERR969284, 12,709 reads): numbers agreed, and both tools shared an adapter blind spot that real data exposed and a new TruSeq seed fixed |
-| 23 | `bioqc/` distributions | Per-read GC / length / mean-Q histograms with median and quartiles: a synthetic bimodal file with mean GC exactly 50% that almost no read is near; 34 unit tests |
-| 24 | `bioqc/` GC normality | FastQC-style per-sequence GC normality check on real ERR969284: naive binning manufactured a 50.18% "fail", quantisation-weighted binning gives 23.11% (warn), matching FastQC; 38 unit tests |
-| 25 | `bioqc/` per-base content | Per-position A/C/G/T/N content with FastQC pair-difference verdicts: on real ERR969284 positions 1–79 all pass but position 80 has 0% A (fail, matching FastQC), hidden by balanced overall composition; 43 unit tests |
+| [1](#day-1) | [`dna_toolkit.py`](dna_toolkit.py) | Basic DNA sequence analysis: base counts, GC content, transcription to mRNA, reverse complement |
+| [2](#day-2) | [`iris_exploration.py`](iris_exploration.py) | Exploring biology's classic Iris dataset with Pandas: per-species means, feature separation, correlation, scatter plot |
+| [3](#day-3) | [`protein_analysis.py`](protein_analysis.py) | Amino-acid composition of real human insulin (UniProt P01308): counts, chemical groups, molecular weight, disulfide bonds |
+| [4](#day-4) | [`growth_curve.py`](growth_curve.py) | Bacterial growth curve: doubling time from the log phase, logistic model with carrying capacity, chart |
+| [5](#day-5) | [`numpy_measurements.py`](numpy_measurements.py) | NumPy statistics on leaf-length measurements (sample data): descriptive stats, coefficient of variation, z-scores, Cohen's d, box plot |
+| [6](#day-6) | [`punnett.py`](punnett.py) | Mendelian genetics: Punnett squares (monohybrid 3:1, dihybrid 9:3:3:1) + a 10,000-offspring simulator with a chi-square check |
+| [7](#day-7) | [Week 1 recap](#day-7) | Summary of Days 1–6: the numbers, and the five lessons the week taught me |
+| [8](#day-8) | [`data_cleaning.py`](data_cleaning.py) | Cleaning a messy species-observation CSV (sample data): 20 rows in, 12 clean rows out — standardised names, parsed dates, dropped bad counts and duplicates |
+| [9](#day-9) | [`enzyme_kinetics.py`](enzyme_kinetics.py) | Enzyme kinetics: fitting Vmax and Km to a Michaelis–Menten curve (sample data) and why the Lineweaver–Burk plot is a trap |
+| [10](#day-10) | [`iris_visuals.py`](iris_visuals.py) | Seaborn visual exploration of Iris: pair plot, violin distributions, correlation heatmap — and why pooled correlations can lie |
+| [11](#day-11) | [`hardy_weinberg.py`](hardy_weinberg.py) | Population genetics simulator: Hardy–Weinberg equilibrium in one generation, genetic drift in small vs large populations, and why harmful recessive alleles hide |
+| [12](#day-12) | [`plant_growth_analysis.py`](plant_growth_analysis.py) | End-to-end mini analysis (sample data): does fertiliser help equally in low and high light? Interaction contrast, two-way ANOVA from scratch, and why the pooled average misleads |
+| [13](#day-13) | [`sequence_alignment.py`](sequence_alignment.py) | Needleman–Wunsch global alignment from scratch: human vs bovine insulin, a simulated deletion, and a shuffled-sequence control |
+| [14](#day-14) | [Week 2 recap](#day-14) | Summary of Days 8–13: messy data, honest fits, grouping traps, drift, interactions and alignment |
+| [15](#day-15) | [`motif_finding.py`](motif_finding.py) | Motif discovery from scratch (sample data): enriched k-mers, a position weight matrix refined by a scan–rebuild loop, and a shuffled-sequence control |
+| [16](#day-16) | [`local_alignment.py`](local_alignment.py) | Smith–Waterman local alignment from scratch: a shared domain hidden in unrelated flanks (sample data), insulin again, and a shuffled control |
+| [17](#day-17) | [`kmer_classifier.py`](kmer_classifier.py) | k-mer Naive Bayes species classifier from scratch (sample data): GC-only baseline, k sweep, read-length decay, shuffled-sequence control |
+| [18](#day-18) | [`bioqc/`](bioqc/README.md) | FASTQ quality-control CLI tool from scratch (stdlib only): strict parser, Phred/Q20/Q30, GC, per-position quality, JSON report, 11 unit tests |
+| [19](#day-19) | [`bioqc/`](bioqc/README.md) adapter check | Adapter-content screening: full and partial-tail matches for Illumina/Nextera seeds, an 8 bp minimum-match threshold, custom `--adapter`, 18 unit tests |
+| [20](#day-20) | [`bioqc/`](bioqc/README.md) duplication levels | Exact-duplicate read levels: unique sequences, duplicate-read percentage, FastQC-style level distribution, `--dup-prefix` comparison, 26 unit tests |
+| [21](#day-21) | [Week 3 recap](#day-21) | Summary of Days 15–20: motifs, local alignment, k-mer classification, and building bioqc into a tested FASTQ QC tool |
+| [22](#day-22) | [`bioqc/`](bioqc/README.md) real-data validation | bioqc vs FastQC v0.12.1 on a real public FASTQ (ENA ERR969284, 12,709 reads): numbers agreed, and both tools shared an adapter blind spot that real data exposed and a new TruSeq seed fixed |
+| [23](#day-23) | [`bioqc/`](bioqc/README.md) distributions | Per-read GC / length / mean-Q histograms with median and quartiles: a synthetic bimodal file with mean GC exactly 50% that almost no read is near; 34 unit tests |
+| [24](#day-24) | [`bioqc/`](bioqc/README.md) GC normality | FastQC-style per-sequence GC normality check on real ERR969284: naive binning manufactured a 50.18% "fail", quantisation-weighted binning gives 23.11% (warn), matching FastQC; 38 unit tests |
+| [25](#day-25) | [`bioqc/`](bioqc/README.md) per-base content | Per-position A/C/G/T/N content with FastQC pair-difference verdicts: on real ERR969284 positions 1–79 all pass but position 80 has 0% A (fail, matching FastQC), hidden by balanced overall composition; 43 unit tests |
+
+<a name="day-1"></a>
 
 ## Why GC content?
 
@@ -44,6 +71,8 @@ GC content (the share of G and C bases in a DNA sequence) is one of the
 first real quantities computed in genomics. It differs between species,
 influences how stable the DNA double helix is, and helps researchers spot
 regions of a genome that behave differently from the rest.
+
+<a name="day-2"></a>
 
 ## Day 2 — Iris exploration: what the numbers say
 
@@ -60,6 +89,8 @@ species.
 ```bash
 python iris_exploration.py
 ```
+
+<a name="day-3"></a>
 
 ## Day 3 — Insulin: what a real protein is made of
 
@@ -78,6 +109,8 @@ in insulin at all — a small protein, but not a typical one.
 python protein_analysis.py
 ```
 
+<a name="day-4"></a>
+
 ## Day 4 — Bacterial growth: two phases, two models
 
 Using **sample (simulated) OD600 readings** of an E. coli culture over
@@ -94,6 +127,8 @@ data, both models, and the log-phase window used for the fit.
 ```bash
 python growth_curve.py
 ```
+
+<a name="day-5"></a>
 
 ## Day 5 — Leaf lengths: the difference is bigger than the noise
 
@@ -120,6 +155,8 @@ suspicious. Running the script also saves a box plot
 python numpy_measurements.py
 ```
 
+<a name="day-6"></a>
+
 ## Day 6 — Mendel's ratios are probability, not destiny
 
 A Punnett square for a **Tt × Tt** cross (pea plant height) gives the
@@ -141,6 +178,8 @@ check tells you whether the gap is just noise.
 ```bash
 python punnett.py
 ```
+
+<a name="day-7"></a>
 
 ## Day 7 — Week 1 recap: six small projects, one pattern
 
@@ -186,6 +225,8 @@ each project taught me.
 visuals, Hardy–Weinberg, and a pairwise alignment — the bioinformatics
 arc continues from sequences toward real algorithms.
 
+<a name="day-8"></a>
+
 ## Day 8 — Data cleaning: 40% of the rows were not data
 
 Field biology data is messy, and this is **sample (simulated) data** —
@@ -222,6 +263,8 @@ silent ones, where a value looks fine but means the wrong thing.
 python data_cleaning.py
 ```
 
+<a name="day-9"></a>
+
 ## Day 9 — Enzyme kinetics: Vmax and Km from a curve, not a straight line
 
 An enzyme's rate follows the Michaelis–Menten law, **v = Vmax·[S] /
@@ -251,6 +294,8 @@ and Km markers.
 ```bash
 python enzyme_kinetics.py
 ```
+
+<a name="day-10"></a>
 
 ## Day 10 — Iris, seen properly: three charts, three arguments
 
@@ -288,6 +333,8 @@ the script also saves the three charts (`iris_pairplot.png`,
 ```bash
 python iris_visuals.py
 ```
+
+<a name="day-11"></a>
 
 ## Day 11 — Hardy–Weinberg: equilibrium, drift, and the hiding allele
 
@@ -331,6 +378,8 @@ population sizes, and the slow selection curve.
 python hardy_weinberg.py
 ```
 
+<a name="day-12"></a>
+
 ## Day 12 — Plant growth: the average effect that is wrong twice
 
 An end-to-end mini analysis — question → data → chart → statistics →
@@ -367,6 +416,8 @@ means never float free of the plants behind them.
 ```bash
 python plant_growth_analysis.py
 ```
+
+<a name="day-13"></a>
 
 ## Day 13 — Sequence alignment: one gap is the truth
 
@@ -416,6 +467,8 @@ as a baseline in a competition model, applied to a sequence.
 python sequence_alignment.py
 ```
 
+<a name="day-14"></a>
+
 ## Day 14 — Week 2 recap: from counting letters to asking better questions
 
 Two weeks in: **12 working scripts and 2 weekly recaps**, one post a
@@ -459,6 +512,8 @@ wrong between the data and the conclusion.
 
 **Next:** keep the daily rhythm — one small, real, tested project a
 day, sample data labelled honestly, weekly recap every seventh day.
+
+<a name="day-15"></a>
 
 ## Day 15 — Motif finding: the pattern is a distribution, not a string
 
@@ -508,6 +563,8 @@ now applied to discovery instead of alignment.
 python motif_finding.py
 ```
 
+<a name="day-16"></a>
+
 ## Day 16 — Local alignment: ask where they match, not whether
 
 Day 13's Needleman–Wunsch aligns two sequences end to end. That is
@@ -554,6 +611,8 @@ comparison into an E-value.)
 ```bash
 python local_alignment.py
 ```
+
+<a name="day-17"></a>
 
 ## Day 17 — k-mer classification: word frequencies beat composition
 
@@ -603,6 +662,8 @@ labels, so its accuracy swings wildly instead of sitting at chance.)
 python kmer_classifier.py
 ```
 
+<a name="day-18"></a>
+
 ## Day 18 — bioqc: my first real tool, a FASTQ quality checker
 
 The first 17 days were scripts. Today the work changes shape: from
@@ -650,6 +711,8 @@ cd bioqc && python bioqc.py example.fastq
 python -m unittest test_bioqc -v
 ```
 
+<a name="day-19"></a>
+
 ## Day 19 — bioqc learns to spot adapters
 
 Day 18's bioqc could say whether reads were *accurate*; it could not
@@ -692,6 +755,8 @@ cd bioqc && python bioqc.py adapter_example.fastq
 python bioqc.py adapter_example.fastq --adapter-min-match 7
 ```
 
+<a name="day-20"></a>
+
 ## Day 20 — bioqc counts duplicate reads
 
 Day 18 asked whether reads are *accurate*, Day 19 whether they are
@@ -731,6 +796,8 @@ FastQC itself on the same file.
 cd bioqc && python bioqc.py duplication_example.fastq
 python bioqc.py duplication_example.fastq --dup-prefix 19
 ```
+
+<a name="day-21"></a>
 
 ## Day 21 — Week 3 recap: from algorithms to a tool
 
@@ -794,6 +861,8 @@ compare it against FastQC on the same file — the first test where
 the data was not designed by me. Then keep building in the same
 direction: real public data, tested code, stated limits.
 
+<a name="day-22"></a>
+
 ## Day 22 — bioqc meets real data (and FastQC)
 
 The Week 3 recap ended with a promise: run bioqc on a real public
@@ -832,6 +901,8 @@ real read. 27 unit tests pass. Full comparison, reproduction
 commands and honest limits (one small run; no per-tile or k-mer
 modules yet): [`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
 
+<a name="day-23"></a>
+
 ## Day 23 — bioqc learns distributions: the average can lie
 
 Day 22 ended with a blind spot that an average hid. Today is the
@@ -864,6 +935,8 @@ example file: overall GC 58.12% is base-weighted, per-read mean GC
 34 unit tests pass, including the bimodal file's hand-checked
 numbers. Next: run these distributions on the real ERR969284 file
 and compare the GC histogram with FastQC's.
+
+<a name="day-24"></a>
 
 ## Day 24 — GC normality, and the binning bug that faked a failure
 
@@ -898,6 +971,8 @@ numbers too: length median/mode 80 bp (8,767 of 12,709 reads),
 per-read mean Q median 32.79 (IQR 30.31-34.29), 9 reads below Q20.
 38 unit tests pass. Details:
 [`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
+
+<a name="day-25"></a>
 
 ## Day 25 — Per-base content: the position with no A at all
 
@@ -943,16 +1018,14 @@ than FastQC's position bins, and the 10/20 thresholds are strict
 
 ## Run it
 
+The [Day 1 project](dna_toolkit.py) uses the Python standard library.
+
 ```bash
 python dna_toolkit.py
 ```
 
-## Roadmap
-- Explore classic datasets with Pandas (Iris — biology's hello-world dataset)
-- Protein sequence composition analysis
-- Visualising growth curves and enzyme kinetics
-- A Punnett-square / population-genetics simulator
-- End-to-end mini analyses with real questions and honest conclusions
+## Learning milestones
 
----
-*Part of my journey: aspiring data scientist, future Biology student.*
+I started with small scripts and moved on to a tested command-line tool. The journal covers [Iris](#day-2), [protein composition](#day-3), [growth curves](#day-4), [genetics](#day-6), [curve fitting](#day-9) and [a complete statistical analysis](#day-12).
+
+For questions about a result, [open an issue](https://github.com/soumitghosh60-ui/bio-data-lab/issues) with the day, script and output you saw.
