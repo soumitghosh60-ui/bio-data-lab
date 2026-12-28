@@ -249,7 +249,57 @@ the FASTQ alone (a simple poly-A trim does not fit, since shorter
 reads still end in A). See
 [real_data_validation.md](real_data_validation.md).
 
-## Real-data validation (Day 22, extended Days 24–25)
+## K-mer enrichment: the words the file repeats too often
+
+Adapter screening only finds adapters you already know about.
+K-mer enrichment asks the open-ended version: which short words
+(7-mers by default, `--kmer-size`) occur far more often than this
+file's own composition predicts? Adapter fragments, primer
+sequence and repeated elements all surface here without being
+named in advance.
+
+The expected count is where the science is. The naive null treats
+bases as independent letters, so on real ERR969284 it ranks
+`AAAAAAA` first: 640 observed vs 69 expected, 9.3x enriched. But
+real DNA is not independent letters -- AA dinucleotides are
+common -- so a first-order Markov (dinucleotide) null, estimated
+from the file itself, expects 192 and the enrichment drops to
+3.3x. Under that better null the top word becomes the adapter
+fragment `GGAAGAG`: 220 observed vs 40.5 expected, 5.4x. The
+null model decides what counts as surprising, so bioqc reports
+both expected counts side by side and ranks by the Markov one.
+
+Enrichment alone still does not prove contamination -- genomes
+contain real repeats, and several CTGCTG-family words stay around
+4x enriched on ERR969284 under either null. The second witness is
+position: adapter fragments start at the same end of nearly every
+read containing them (`GGAAGAG` and `CGGAAGA` start within the
+first 5 bases in 57% and 53% of their occurrences; `GATCGGA`,
+the Day 22 dimer seed, in 79%), while genomic words are spread
+across the read (under 5% in the first 5 bases, mean start
+position 35-55). Several of the top enriched words --
+`ACTCCAG`, `CTCCAGT`, `ACGTCTG`, `TCCAGTC` -- are substrings of
+the most-duplicated read in the file, the adapter-dimer sequence
+itself, which is the two checks corroborating each other.
+
+Stated choices: overlapping windows are counted, windows
+containing N are skipped, and only words seen at least 10 times
+(`--kmer-min-count`) are ranked -- with 16,384 possible 7-mers, a
+word seen 3 times against 0.1 expected is a 30x "enrichment"
+made of noise. There is deliberately no pass/fail verdict and no
+p-value: overlapping windows are not independent observations, so
+a Poisson z-score would overstate certainty. The table is a
+ranked list of suspects to inspect.
+
+`kmer_example.fastq` is a **synthetic test file**: 40 reads of
+30 bp, 12 of them starting with the TruSeq seed
+`GATCGGAAGAGC` and the rest random. The six 7-mer windows of
+that seed top the table, each observed exactly 12 times (30% of
+reads, over 100x the Markov expectation), each starting at the
+same position in every read -- the planted signal, recovered
+without telling the tool what to look for.
+
+## Real-data validation (Day 22, extended Days 24–26)
 
 bioqc ran on a real public FASTQ — ENA run **ERR969284**
 (*E. coli*, NextSeq 500, 12,709 reads; MD5 verified against the
@@ -271,6 +321,11 @@ Day 25 added per-base sequence content on the same file:
 positions 1–79 pass, position 80 has 0% A among 8,767 reads
 (A–T difference 34.29 points, fail), matching FastQC's Per Base
 Sequence Content FAIL and locating it in a single position.
+Day 26 added k-mer enrichment: under a dinucleotide (Markov)
+null the adapter fragment `GGAAGAG` is the most enriched 7-mer
+in the file (220 vs 40.5 expected), while the naive independence
+null misleadingly ranks `AAAAAAA` first -- the check that would
+have found the Day 22 adapter dimer without knowing its name.
 Full write-up: [real_data_validation.md](real_data_validation.md).
 
 ## Tests
@@ -279,7 +334,7 @@ Full write-up: [real_data_validation.md](real_data_validation.md).
 python -m unittest test_bioqc -v   # or: pytest test_bioqc.py
 ```
 
-43 tests: Phred+33 decoding, GC ignoring N bases, the example files'
+49 tests: Phred+33 decoding, GC ignoring N bases, the example files'
 hand-checked numbers, the borderline-Q20 boundary, adapter full /
 partial-tail / too-short-tail / mid-read cases, duplication counts
 (including the one-base-off near-copy and the prefix comparison),
@@ -289,10 +344,13 @@ fails, bell-shaped GC counts pass, fixed 80 bp reads pass instead
 of tripping the quantisation artefact), per-base content (fixed
 first base fails at position 1 only, strict 10/20 thresholds, N in
 the denominator, shorter reads dropping out of later positions),
-and rejection of truncated / mismatched / bad-header files.
+k-mer enrichment (planted adapter fragments top the synthetic
+file, Markov null deflates homopolymers, rare-word filter,
+N-window skipping), and rejection of truncated / mismatched /
+bad-header files.
 
 ## Next steps
 
-- A larger real run, paired-end data, and a k-mer enrichment check
+- A larger real run and paired-end data
 - Per-tile quality (the remaining FastQC module that failed on
   ERR969284; needs tile coordinates from the read names)

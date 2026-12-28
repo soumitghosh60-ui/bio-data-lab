@@ -169,13 +169,61 @@ passes, exactly 20 warns. A synthetic control
 1 and balanced positions 2–8) fails at position 1 only, as
 designed. 43 unit tests pass.
 
+## Day 26 — k-mer enrichment, and why the null model is the check
+
+Day 22's adapter dimer was found by reading the most-duplicated
+sequence by eye. K-mer enrichment is the systematic version:
+count every overlapping 7-mer (935,216 windows, 16,381 of 16,384
+possible words observed) and rank words by observed vs expected.
+Everything depends on "expected".
+
+| 7-mer | Observed | Expected (independence) | Enrichment | Expected (Markov-1) | Enrichment | Starts in first 5 bases |
+|-------|----------|------------------------|------------|---------------------|------------|--------------------------|
+| `AAAAAAA` | 640 | 69.0 | 9.27x | 191.6 | 3.34x | 3.3% |
+| `GGAAGAG` | 220 | 60.5 | 3.63x | 40.5 | **5.43x** | 57.3% |
+| `CGGAAGA` | 228 | 61.0 | 3.74x | 54.4 | 4.19x | 53.1% |
+| `GATCGGA` | 141 | 57.9 | 2.43x | 53.3 | 2.65x | 78.7% |
+| `GCTGGCG` | 381 | 54.7 | 6.97x | 90.3 | 4.22x | 4.7% |
+
+The independence null (bases as independent letters with the
+file's overall frequencies) puts `AAAAAAA` first -- a statement
+about genome structure, not contamination, since AA dinucleotides
+are genuinely common in DNA. The Markov-1 null (expected from
+the file's own dinucleotide transition probabilities) deflates
+the homopolymer to 3.34x and promotes the adapter fragment
+`GGAAGAG` to first place at 5.43x. Several other top words under
+the Markov null (`ACTCCAG` 4.81x, `CTCCAGT` 4.81x, `ACGTCTG`
+4.50x, `TCCAGTC` 4.36x) are substrings of the adapter-dimer read
+itself, so the enrichment table reconstructs the contaminant
+sequence piece by piece without being told it.
+
+Position is the corroborating witness. The adapter words start
+within the first 5 bases in 53-79% of their occurrences (mean
+start 8.5 for `GATCGGA`), because dimer reads begin with adapter.
+Genomic words that stay enriched under both nulls, like the
+CTGCTG family (`GCTGGCG` 4.22x, `CTGCTGC` about 4x), start in
+the first 5 bases under 5% of the time with mean start 35-37 --
+spread through the read, as real repeats are. Enrichment says
+"look here"; position helps say what kind of thing it is.
+
+Honest limits of this check: no verdict and no p-value, because
+overlapping windows are not independent observations and 16,384
+words are being ranked at once; a minimum observed count of 10
+keeps rare-word noise out of the table; and a Markov-1 null is
+still a simple model of a genome -- repeat families will always
+look "enriched", which is why the output is a suspect list, not
+an accusation. A synthetic control (`kmer_example.fastq`, 12 of
+40 reads planted with the TruSeq seed) recovers all six seed
+7-mers at the top, each exactly 12 times. 49 unit tests pass.
+
 ## Honest limits
 
 - One small run (12,709 reads) is a first check, not a benchmark.
   Larger files, paired-end data and other instruments are untested.
 - Adapter matching is still exact: a sequencing error inside the
-  seed hides the adapter. FastQC's k-mer enrichment module exists
-  for this reason; bioqc does not have one yet.
+  seed hides the adapter. The Day 26 k-mer enrichment check is
+  the safety net for that -- it needs no seed -- but it ranks
+  suspects rather than giving a verdict.
 - FastQC modules bioqc does not attempt: per-tile quality (FAIL on
   this file). That failure is real information about this run that
   bioqc currently cannot see. Per-sequence GC (WARN) is covered by

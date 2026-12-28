@@ -35,6 +35,17 @@ numbers a first QC pass needs:
   priming bias, adapter read-through or a trimming artefact all
   show up here first -- and an overall composition can look
   perfectly balanced while one position is completely wrong;
+* k-mer enrichment: which short words (7-mers by default) occur far
+  more often than the file's own base composition predicts. This is
+  the check that finds contamination you did not know to screen
+  for -- adapter fragments, primer sequence, a repeated element.
+  The expected count matters as much as the observed one: a null
+  model that treats bases as independent calls poly-A the most
+  enriched word in almost any genome, because real DNA is not
+  independent letters. bioqc therefore also computes the expected
+  count under a first-order Markov (dinucleotide) null, and reports
+  where in the read each enriched k-mer starts -- an adapter
+  fragment piles up at one end, a genomic repeat is spread out;
 * adapter content: the share of reads containing a known adapter
   sequence, including a partial adapter at the 3' tail (what you get
   when the DNA insert is shorter than the read and sequencing runs
@@ -625,6 +636,162 @@ def base_content_by_position(records: list[FastqRecord]) -> dict:
     }
 
 
+def kmer_enrichment(
+    records: list[FastqRecord],
+    k: int = 7,
+    top: int = 10,
+    min_observed: int = 10,
+) -> dict:
+    """Most enriched k-mers versus the file's own composition.
+
+    Overlapping windows are counted (a 80 bp read contributes 74
+    7-mers); windows containing N or any non-ACGT symbol are
+    skipped, since a word with an unknown letter is not a word.
+    Two expected counts are reported for each k-mer:
+
+    * independence: total windows x product of the overall base
+      frequencies -- the naive null, kept for comparison;
+    * Markov-1: total windows x P(first base) x product of the
+      dinucleotide transition probabilities P(next | previous),
+      estimated from the file itself. This is the headline number.
+
+    The difference is not academic. On the real run ERR969284 the
+    independence null ranks AAAAAAA first (640 observed vs 69
+    expected, 9.3x) -- but AA dinucleotides are common in real DNA,
+    so the Markov null expects 192 and the enrichment drops to
+    3.3x. Meanwhile the adapter fragment GGAAGAG rises to first
+    place under the Markov null (220 vs 40.5 expected, 5.4x): the
+    better null stops shouting about genome structure and points
+    at the contamination instead.
+
+    Enrichment alone still does not prove contamination -- real
+    genomes contain repeats, and ERR969284's list keeps several
+    CTGCTG-family words at 4x or more under either null. The
+    positional columns are the second witness: ``mean_start_position``
+    and ``percent_starting_in_first_5``. Adapter-dimer k-mers start
+    at the same end of nearly every read that contains them
+    (GATCGGA: mean start 8.5, 78.7% within the first 5 bases);
+    genomic k-mers are spread across the read (mean start ~35-55).
+
+    Only k-mers seen at least ``min_observed`` times are ranked:
+    with 4^k possible words, a word seen 3 times against 0.1
+    expected is a 30x "enrichment" made of noise. For the same
+    reason there is no pass/fail verdict and no p-value here --
+    overlapping windows are not independent observations, so the
+    usual Poisson z-score would overstate certainty; treat the
+    table as a ranked list of suspects to inspect, not a test.
+    """
+    if k < 1:
+        raise ValueError("k must be at least 1")
+    if top < 1:
+        raise ValueError("top must be at least 1")
+    if min_observed < 1:
+        raise ValueError("min_observed must be at least 1")
+
+    sequences = [r.sequence.upper() for r in records]
+    base_counts = Counter(
+        base for seq in sequences for base in seq if base in "ACGT"
+    )
+    called = sum(base_counts.values())
+    base_frequency = {
+        base: base_counts.get(base, 0) / called if called else 0.0
+        for base in "ACGT"
+    }
+    # Dinucleotide transitions, counted within reads only -- the
+    # last base of one read and the first of the next are not
+    # neighbours in any molecule.
+    transitions: dict[str, Counter] = {base: Counter() for base in "ACGT"}
+    for seq in sequences:
+        for first, second in zip(seq, seq[1:]):
+            if first in "ACGT" and second in "ACGT":
+                transitions[first][second] += 1
+    transition_probability = {}
+    for first in "ACGT":
+        row_total = sum(transitions[first].values())
+        for second in "ACGT":
+            transition_probability[first + second] = (
+                transitions[first][second] / row_total if row_total else 0.0
+            )
+
+    observed: Counter = Counter()
+    start_positions: dict[str, list[int]] = {}
+    reads_containing: Counter = Counter()
+    total_windows = 0
+    for seq in sequences:
+        seen_in_read = set()
+        for start in range(len(seq) - k + 1):
+            word = seq[start : start + k]
+            if any(base not in "ACGT" for base in word):
+                continue
+            observed[word] += 1
+            total_windows += 1
+            start_positions.setdefault(word, []).append(start + 1)
+            seen_in_read.add(word)
+        reads_containing.update(seen_in_read)
+
+    ranked = []
+    for word, count in observed.items():
+        if count < min_observed:
+            continue
+        expected_independence = total_windows * math.prod(
+            base_frequency[base] for base in word
+        )
+        markov_probability = base_frequency[word[0]] * math.prod(
+            transition_probability[word[i : i + 2]] for i in range(k - 1)
+        )
+        expected_markov = total_windows * markov_probability
+        positions = start_positions[word]
+        ranked.append(
+            {
+                "kmer": word,
+                "observed": count,
+                "expected_markov": round(expected_markov, 2),
+                "enrichment_markov": round(count / expected_markov, 2)
+                if expected_markov
+                else None,
+                "expected_independence": round(expected_independence, 2),
+                "enrichment_independence": round(
+                    count / expected_independence, 2
+                )
+                if expected_independence
+                else None,
+                "reads_containing": reads_containing[word],
+                "percent_of_reads": round(
+                    100 * reads_containing[word] / len(records), 2
+                )
+                if records
+                else 0.0,
+                "mean_start_position": round(statistics.fmean(positions), 2),
+                "percent_starting_in_first_5": round(
+                    100 * sum(1 for p in positions if p <= 5) / len(positions),
+                    2,
+                ),
+            }
+        )
+    ranked.sort(
+        key=lambda row: (
+            -(row["enrichment_markov"] or 0.0),
+            -row["observed"],
+            row["kmer"],
+        )
+    )
+    return {
+        "method": "overlapping windows, non-ACGT windows skipped; "
+        "expected counts under independence and first-order Markov "
+        "(dinucleotide) nulls estimated from the file itself; "
+        "ranked by Markov enrichment",
+        "k": k,
+        "total_windows": total_windows,
+        "distinct_kmers_observed": len(observed),
+        "possible_kmers": 4**k,
+        "min_observed": min_observed,
+        "base_frequency": {
+            base: round(freq, 4) for base, freq in base_frequency.items()
+        },
+        "top_enriched": ranked[:top],
+    }
+
+
 def parse_fastq(path: str | Path) -> list[FastqRecord]:
     """Parse a (optionally gzipped) FASTQ file, validating as we go.
 
@@ -678,6 +845,9 @@ def summarise(
     adapters: dict[str, str] | None = None,
     adapter_min_match: int = 8,
     duplication_prefix_length: int = 0,
+    kmer_size: int = 7,
+    kmer_top: int = 10,
+    kmer_min_observed: int = 10,
 ) -> dict:
     """Compute the QC summary for a list of records."""
     if not records:
@@ -735,6 +905,9 @@ def summarise(
         ),
         "duplication": duplication_levels(
             records, prefix_length=duplication_prefix_length
+        ),
+        "kmer_enrichment": kmer_enrichment(
+            records, k=kmer_size, top=kmer_top, min_observed=kmer_min_observed
         ),
     }
 
@@ -848,6 +1021,23 @@ def format_report(summary: dict, source: str) -> str:
                 f"    top duplicate x{entry['copies']} "
                 f"({entry['percent_of_reads']}% of reads): {shown}"
             )
+    kmers = summary.get("kmer_enrichment")
+    if kmers and kmers.get("top_enriched"):
+        lines.append(
+            f"  k-mer enrichment (k={kmers['k']}, Markov/dinucleotide null, "
+            f"min {kmers['min_observed']} observed):"
+        )
+        for row in kmers["top_enriched"][:5]:
+            lines.append(
+                f"    {row['kmer']} : {row['observed']} observed vs "
+                f"{row['expected_markov']:g} expected "
+                f"({row['enrichment_markov']:g}x; independence null "
+                f"{row['enrichment_independence']:g}x), "
+                f"{row['percent_of_reads']}% of reads, mean start "
+                f"{row['mean_start_position']:g}, "
+                f"{row['percent_starting_in_first_5']:g}% starting in "
+                f"first 5 bases"
+            )
     return "\n".join(lines)
 
 
@@ -888,6 +1078,25 @@ def main(argv: list[str] | None = None) -> int:
         default=8,
         help="shortest partial adapter tail to count (default 8)",
     )
+    parser.add_argument(
+        "--kmer-size",
+        type=int,
+        default=7,
+        help="word length for k-mer enrichment (default 7)",
+    )
+    parser.add_argument(
+        "--kmer-top",
+        type=int,
+        default=10,
+        help="how many enriched k-mers to keep in the JSON (default 10)",
+    )
+    parser.add_argument(
+        "--kmer-min-count",
+        type=int,
+        default=10,
+        help="minimum observed count for a k-mer to be ranked "
+        "(default 10; lower it for small files)",
+    )
     args = parser.parse_args(argv)
 
     adapters = dict(DEFAULT_ADAPTERS)
@@ -909,6 +1118,9 @@ def main(argv: list[str] | None = None) -> int:
             adapters=adapters,
             adapter_min_match=args.adapter_min_match,
             duplication_prefix_length=args.dup_prefix,
+            kmer_size=args.kmer_size,
+            kmer_top=args.kmer_top,
+            kmer_min_observed=args.kmer_min_count,
         )
     except (FastqError, OSError, ValueError) as exc:
         print(f"bioqc: error: {exc}", file=sys.stderr)

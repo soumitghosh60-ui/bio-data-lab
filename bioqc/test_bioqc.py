@@ -16,6 +16,7 @@ from bioqc import (
     find_adapter,
     gc_distribution,
     gc_normality,
+    kmer_enrichment,
     length_distribution,
     mean_q_distribution,
     parse_fastq,
@@ -27,6 +28,7 @@ ADAPTER_EXAMPLE = Path(__file__).with_name("adapter_example.fastq")
 DUPLICATION_EXAMPLE = Path(__file__).with_name("duplication_example.fastq")
 DISTRIBUTION_EXAMPLE = Path(__file__).with_name("distribution_example.fastq")
 BASE_CONTENT_EXAMPLE = Path(__file__).with_name("base_content_example.fastq")
+KMER_EXAMPLE = Path(__file__).with_name("kmer_example.fastq")
 
 
 class TestPhred(unittest.TestCase):
@@ -380,6 +382,74 @@ class TestBaseContentByPosition(unittest.TestCase):
         content = summary["base_content_by_position"]
         self.assertEqual(content["worst_position"]["position"], 1)
         self.assertEqual(len(content["positions"]), 8)
+
+
+class TestKmerEnrichment(unittest.TestCase):
+    def test_planted_adapter_fragments_top_the_synthetic_file(self):
+        # kmer_example.fastq is synthetic: 12 of 40 reads start with
+        # the TruSeq seed GATCGGAAGAGC, the rest are random. Every
+        # 7-mer window of that seed must appear exactly 12 times,
+        # starting at the same position in every read.
+        result = kmer_enrichment(parse_fastq(KMER_EXAMPLE))
+        self.assertEqual(result["total_windows"], 40 * 24)
+        top = result["top_enriched"][:6]
+        self.assertEqual(
+            {row["kmer"] for row in top},
+            {"GATCGGA", "ATCGGAA", "TCGGAAG", "CGGAAGA", "GGAAGAG", "GAAGAGC"},
+        )
+        for row in top:
+            self.assertEqual(row["observed"], 12)
+            self.assertEqual(row["reads_containing"], 12)
+            self.assertEqual(row["percent_of_reads"], 30.0)
+            self.assertGreater(row["enrichment_markov"], 50)
+        starts = {row["kmer"]: row["mean_start_position"] for row in top}
+        self.assertEqual(starts["GATCGGA"], 1.0)
+        self.assertEqual(starts["GAAGAGC"], 6.0)
+
+    def test_markov_null_deflates_homopolymers(self):
+        # Reads built from AA-rich sequence: AAAAAAA is common
+        # because AA dinucleotides are common, so the Markov null
+        # must expect more of it than the independence null does.
+        records = [
+            FastqRecord(f"r{i}", "AAAAAAAAAACGTACGTACG", "I" * 20)
+            for i in range(20)
+        ]
+        result = kmer_enrichment(records, min_observed=10)
+        row = next(r for r in result["top_enriched"] if r["kmer"] == "AAAAAAA")
+        self.assertGreater(
+            row["expected_markov"], row["expected_independence"]
+        )
+        self.assertLess(
+            row["enrichment_markov"], row["enrichment_independence"]
+        )
+
+    def test_min_observed_filters_rare_words(self):
+        records = [FastqRecord("r", "ACGTACGTACGT", "I" * 12)]
+        self.assertEqual(kmer_enrichment(records)["top_enriched"], [])
+        lowered = kmer_enrichment(records, min_observed=1)
+        self.assertTrue(lowered["top_enriched"])
+
+    def test_windows_with_n_are_skipped(self):
+        records = [FastqRecord("r", "ACGTNACGT", "I" * 9)]
+        result = kmer_enrichment(records, k=4, min_observed=1)
+        # Windows: ACGT, CGTN, GTNA, TNAC, NACG, ACGT -- only the
+        # two clean ACGT windows count.
+        self.assertEqual(result["total_windows"], 2)
+        self.assertEqual(result["distinct_kmers_observed"], 1)
+
+    def test_invalid_parameters_rejected(self):
+        records = [FastqRecord("r", "ACGTACGT", "I" * 8)]
+        with self.assertRaises(ValueError):
+            kmer_enrichment(records, k=0)
+        with self.assertRaises(ValueError):
+            kmer_enrichment(records, min_observed=0)
+
+    def test_summary_includes_kmer_enrichment(self):
+        summary = summarise(parse_fastq(KMER_EXAMPLE))
+        kmers = summary["kmer_enrichment"]
+        self.assertEqual(kmers["k"], 7)
+        self.assertEqual(kmers["possible_kmers"], 16384)
+        self.assertEqual(kmers["top_enriched"][0]["observed"], 12)
 
 
 class TestMalformedInput(unittest.TestCase):
