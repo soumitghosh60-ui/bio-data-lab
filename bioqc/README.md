@@ -9,15 +9,17 @@ duplication levels (how many reads are exact copies of another),
 distributions -- read length, per-read GC and per-read mean
 quality as histograms with median and quartiles, not just averages
 -- a FastQC-style GC normality check (how far the per-read GC
-histogram sits from a normal curve), and per-base sequence content
+histogram sits from a normal curve), per-base sequence content
 (the A/C/G/T/N share at each read position, judged by
-complementary pairs).
+complementary pairs), k-mer enrichment (words occurring far more
+often than the file's own composition predicts), and per-tile
+quality (whether one region of the flow cell produced worse base
+calls than the rest).
 
 Written with the Python standard library only — no dependencies — as
 part of learning what tools like FastQC actually compute before
 relying on them. It is a learning tool, not a FastQC replacement:
-no per-tile analysis, and adapter and duplication matching are
-exact (see below).
+adapter and duplication matching are exact (see below).
 
 ## Usage
 
@@ -67,6 +69,12 @@ bioqc report -- example.fastq
   adapter illumina_small_rna_3prime : 0.0% of reads (0 full, 0 partial tail)
   duplication (exact full sequence) : 3 unique sequences, 50.0% duplicate reads (3 extra copies, max 4 copies of one sequence)
     top duplicate x4 (66.67% of reads): ACGTACGTACGTACGTACGT
+  k-mer enrichment (k=7, Markov/dinucleotide null, min 10 observed):
+    CGTACGT : 16 observed vs 10.14 expected (1.58x; independence null 3564.88x), 66.67% of reads, mean start 8, 25% starting in first 5 bases
+    ACGTACG : 16 observed vs 10.56 expected (1.52x; independence null 3422.28x), 66.67% of reads, mean start 7, 50% starting in first 5 bases
+    GTACGTA : 12 observed vs 10.14 expected (1.18x; independence null 3636.18x), 66.67% of reads, mean start 7, 33.33% starting in first 5 bases
+    TACGTAC : 12 observed vs 10.14 expected (1.18x; independence null 3636.18x), 66.67% of reads, mean start 8, 33.33% starting in first 5 bases
+  per-tile quality      : not applicable (0 of 6 reads carry lane/tile coordinates, 0 tile(s))
 ```
 
 Two details worth knowing:
@@ -299,7 +307,53 @@ reads, over 100x the Markov expectation), each starting at the
 same position in every read -- the planted signal, recovered
 without telling the tool what to look for.
 
-## Real-data validation (Day 22, extended Days 24–26)
+## Per-tile quality: is one corner of the flow cell bad?
+
+A sequencing flow cell is imaged in tiles, and a bubble, smudge or
+focus problem can ruin one region while the rest of the run is
+fine. Illumina read names carry the coordinates
+(`instrument:run:flowcell:lane:tile:x:y`), so for each tile and
+each position bioqc compares the tile's mean quality with the
+mean over all tile-parsed reads at that position. FastQC's
+thresholds: **warn when a tile is more than 2 Phred below the
+mean at any position, fail when more than 5 below** (exactly -2
+passes, exactly -5 warns). Names without coordinates -- renamed
+reads, other instruments -- are excluded and counted, and with
+fewer than two tiles the verdict is `not_applicable` rather than
+a meaningless pass.
+
+The number that decides whether to believe the verdict is reads
+per tile, so the report always states it. This check was designed
+for full runs, where a tile holds thousands of reads and its
+per-position mean is stable. On a small or subsampled file the
+same mean may rest on a dozen reads, and ordinary sampling noise
+crosses a 5-Phred threshold regularly.
+
+`tile_example.fastq` is a **synthetic test file**: three tiles of
+4 reads, two at Q40 throughout and tile 1103 dropping to Q10 for
+positions 5-8. The overall mean there is Q30, so tile 1103's
+deviation is exactly -20 at those four positions -- fail, 4 fail
+cells, worst cell named -- while positions 1-4 pass everywhere.
+
+On real ERR969284 this check reproduces FastQC's FAIL, and then
+explains why the fail should not be taken at face value. The file
+has 864 tiles across 4 lanes but only 12,709 reads -- a median of
+15 reads per tile (range 4-31). 529 tiles have a fail position
+somewhere and 1,983 of 69,120 tile-position cells fail; the worst
+cell is lane 3, tile 23607, position 75 (tile mean Q13.38 vs
+30.89 overall, deviation -17.51, from just 8 reads). But a
+permutation control -- shuffling the tile labels among reads,
+keeping tile sizes -- still produces 1,680-1,757 fail cells and
+532-551 failing tiles. In other words, almost the whole FAIL is
+what pure noise looks like at 15 reads per tile; the real labels
+add only a modest excess (about 13-18% more fail cells than
+shuffled). There may be a small real tile effect in this run, but
+this file, at this depth, cannot identify bad tiles -- and a
+verdict that fires on 61% of tiles is describing the sample size,
+not the flow cell. See
+[real_data_validation.md](real_data_validation.md).
+
+## Real-data validation (Day 22, extended Days 24–27)
 
 bioqc ran on a real public FASTQ — ENA run **ERR969284**
 (*E. coli*, NextSeq 500, 12,709 reads; MD5 verified against the
@@ -326,6 +380,10 @@ null the adapter fragment `GGAAGAG` is the most enriched 7-mer
 in the file (220 vs 40.5 expected), while the naive independence
 null misleadingly ranks `AAAAAAA` first -- the check that would
 have found the Day 22 adapter dimer without knowing its name.
+Day 27 added per-tile quality, the last FastQC module that failed
+on this file: bioqc reproduces the FAIL (529 of 864 tiles), but a
+tile-label permutation control shows almost all of it is
+small-sample noise at a median of 15 reads per tile.
 Full write-up: [real_data_validation.md](real_data_validation.md).
 
 ## Tests
@@ -334,7 +392,7 @@ Full write-up: [real_data_validation.md](real_data_validation.md).
 python -m unittest test_bioqc -v   # or: pytest test_bioqc.py
 ```
 
-49 tests: Phred+33 decoding, GC ignoring N bases, the example files'
+55 tests: Phred+33 decoding, GC ignoring N bases, the example files'
 hand-checked numbers, the borderline-Q20 boundary, adapter full /
 partial-tail / too-short-tail / mid-read cases, duplication counts
 (including the one-base-off near-copy and the prefix comparison),
@@ -346,11 +404,12 @@ first base fails at position 1 only, strict 10/20 thresholds, N in
 the denominator, shorter reads dropping out of later positions),
 k-mer enrichment (planted adapter fragments top the synthetic
 file, Markov null deflates homopolymers, rare-word filter,
-N-window skipping), and rejection of truncated / mismatched /
-bad-header files.
+N-window skipping), per-tile quality (modern / archive-prefixed /
+old-style name parsing, planted bad tile fails at late positions
+only, strict -2/-5 thresholds, not-applicable cases), and
+rejection of truncated / mismatched / bad-header files.
 
 ## Next steps
 
-- A larger real run and paired-end data
-- Per-tile quality (the remaining FastQC module that failed on
-  ERR969284; needs tile coordinates from the read names)
+- A larger real run (enough reads per tile for the per-tile
+  verdict to mean something) and paired-end data

@@ -216,6 +216,66 @@ an accusation. A synthetic control (`kmer_example.fastq`, 12 of
 40 reads planted with the TruSeq seed) recovers all six seed
 7-mers at the top, each exactly 12 times. 49 unit tests pass.
 
+## Day 27 — per-tile quality, and a FAIL made mostly of noise
+
+The last FastQC module bioqc could not see was Per Tile Sequence
+Quality, FAIL on this file. Read names here keep their Illumina
+coordinates (`ERR969284.1 NS500640:15:H5Y5HBGXX:1:11101:18351:2043/1`),
+so bioqc now parses lane and tile from the name and, for each tile
+and position, reports the tile's mean quality minus the mean over
+all reads at that position -- FastQC's check, with FastQC's
+thresholds (warn below -2 Phred, fail below -5).
+
+It reproduces the FAIL immediately:
+
+| Measure | Value |
+|---------|-------|
+| Tiles (4 lanes) | 864 |
+| Reads per tile | median 15, range 4-31 |
+| Tiles with a warn position | 857 of 864 |
+| Tiles with a fail position | 529 of 864 (61%) |
+| Fail cells (tile x position) | 1,983 of 69,120 (2.87%) |
+| Worst cell | lane 3, tile 23607, position 75: Q13.38 vs 30.89 overall, deviation -17.51, from 8 reads |
+| Tile overall mean Q | 28.26-34.44 across tiles (SD 0.98) |
+
+A failure on 61% of tiles is not a picture of a few bad regions;
+it is a sign the statistic itself is unstable. Each tile-position
+mean rests on about 15 reads (fewer at late positions), and this
+file's quality scores are binned to seven values (Q2, 8, 13, 22,
+27, 32, 37), so a couple of low-bin reads drag a 15-read mean
+down by several Phred points. The check was designed for full
+runs with thousands of reads per tile.
+
+The control that settles it: shuffle the tile labels among the
+12,709 reads, keeping every tile's size, and recompute. Five
+permutations give 1,680-1,757 fail cells and 532-551 tiles with a
+fail position -- against 1,983 and 529 for the real labels. Pure
+noise, with no tile structure at all, produces essentially the
+same FAIL, including worst cells of -13 to -17. The real labels
+do carry a modest excess -- roughly 13-18% more fail cells than
+shuffled, and tile mean-Q spread slightly wider than permuted
+(SD 0.98 vs 0.81-0.87) -- so a small genuine tile effect probably
+exists in this run. But at 15 reads per tile it cannot be
+localised: no individual tile on the fail list can be trusted as
+actually bad, and filtering reads by tile from this file would
+mostly filter noise.
+
+Definitions, stated: the reference mean at each position is
+read-weighted over tile-parsed reads (all 12,709 here); thresholds
+are strict (exactly -2 passes, exactly -5 warns); every position
+is reported, not FastQC's position bins. The synthetic control
+(`tile_example.fastq`, labelled sample data: two Q40 tiles and
+one tile dropping to Q10 at positions 5-8) fails exactly those
+four cells at deviation -20. 55 unit tests pass.
+
+The lesson generalises past this module: a QC verdict is a
+statistic with a sample size behind it. FastQC's thresholds assume
+a full run; on a subsampled archive file the same thresholds
+manufacture failures. Reporting reads-per-tile next to the
+verdict -- and running a label-shuffle control before believing a
+surprising one -- is what separates "the flow cell had a bad
+corner" from "we divided by 15".
+
 ## Honest limits
 
 - One small run (12,709 reads) is a first check, not a benchmark.
@@ -224,11 +284,12 @@ an accusation. A synthetic control (`kmer_example.fastq`, 12 of
   seed hides the adapter. The Day 26 k-mer enrichment check is
   the safety net for that -- it needs no seed -- but it ranks
   suspects rather than giving a verdict.
-- FastQC modules bioqc does not attempt: per-tile quality (FAIL on
-  this file). That failure is real information about this run that
-  bioqc currently cannot see. Per-sequence GC (WARN) is covered by
-  the Day 24 check and per-base sequence content (FAIL) by the
-  Day 25 check above; both now agree with FastQC's verdicts.
+- Every FastQC module that flagged this file is now covered:
+  per-sequence GC (WARN, Day 24), per-base sequence content
+  (FAIL, Day 25) and per-tile quality (FAIL, Day 27 -- reproduced,
+  and shown by permutation to be mostly small-sample noise at
+  this depth). Agreement on the verdict is not the same as
+  agreement on the meaning.
 - Agreement with FastQC is not the same as correctness — today
   both tools shared the adapter blind spot. Cross-checks catch
   implementation errors; only looking at the data itself catches

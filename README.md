@@ -38,6 +38,7 @@ build something small and real, and explain it clearly.
 | 24 | `bioqc/` GC normality | FastQC-style per-sequence GC normality check on real ERR969284: naive binning manufactured a 50.18% "fail", quantisation-weighted binning gives 23.11% (warn), matching FastQC; 38 unit tests |
 | 25 | `bioqc/` per-base content | Per-position A/C/G/T/N content with FastQC pair-difference verdicts: on real ERR969284 positions 1–79 all pass but position 80 has 0% A (fail, matching FastQC), hidden by balanced overall composition; 43 unit tests |
 | 26 | `bioqc/` k-mer enrichment | Most-enriched 7-mers vs the file's own composition: a dinucleotide (Markov) null puts the adapter fragment `GGAAGAG` first on real ERR969284 (5.43x) where the naive independence null misleadingly ranks `AAAAAAA` first (9.27x); positional concentration separates adapter from genomic repeats; 49 unit tests |
+| 27 | `bioqc/` per-tile quality | Lane/tile parsed from Illumina read names; tile mean Q per position vs the all-read mean (FastQC warn below -2, fail below -5). Reproduces FastQC's FAIL on ERR969284 (529 of 864 tiles) -- then a tile-label permutation control shows almost all of it is noise at a median of 15 reads per tile; 55 unit tests |
 
 ## Why GC content?
 
@@ -982,6 +983,44 @@ with the TruSeq seed, rest random, labelled sample data)
 recovers all six seed 7-mers at the top, each exactly 12 times
 and over 100x its Markov expectation. 49 unit tests pass.
 Details: [`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
+
+## Day 27 — Per-tile quality: a FAIL made mostly of noise
+
+The last FastQC module bioqc could not see was Per Tile Sequence
+Quality -- FAIL on ERR969284. Illumina read names carry the
+flow-cell coordinates (`...:lane:tile:x:y`), so bioqc now parses
+them and, for each tile and position, compares the tile's mean
+quality with the mean over all reads at that position: FastQC's
+check, FastQC's thresholds (warn more than 2 Phred below the
+mean, fail more than 5).
+
+It reproduces the FAIL at once: 864 tiles across 4 lanes, 529 of
+them (61%) with a fail position somewhere, 1,983 failing
+tile-position cells, worst cell lane 3 tile 23607 position 75 at
+deviation -17.51. But look at the denominator: this file has
+12,709 reads spread over 864 tiles -- a median of **15 reads per
+tile**. Each tile-position mean is an average of about 15 binned
+quality scores, so a couple of low reads drag it down several
+Phred points. The check was designed for full runs with thousands
+of reads per tile.
+
+The control that settles it is a label shuffle: permute the tile
+labels among reads, keeping tile sizes, and recompute. Pure noise
+still gives 1,680-1,757 fail cells and 532-551 failing tiles --
+essentially the same FAIL, worst cells included. The real labels
+carry only a modest excess (about 13-18% more fail cells; tile
+mean-Q spread SD 0.98 vs 0.81-0.87 shuffled), so a small genuine
+tile effect probably exists, but at this depth no individual tile
+can be identified as bad, and filtering by tile would mostly
+filter noise.
+
+That is why bioqc prints reads-per-tile next to the verdict, and
+why names without coordinates return `not_applicable` instead of
+a fake pass. The synthetic control (`tile_example.fastq`, labelled
+sample data) plants one tile dropping from Q40 to Q10 at positions
+5-8; bioqc fails exactly those four cells at deviation -20. 55
+unit tests pass. Details:
+[`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
 
 ## Run it
 

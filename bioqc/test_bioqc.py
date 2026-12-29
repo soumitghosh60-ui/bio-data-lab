@@ -20,6 +20,8 @@ from bioqc import (
     length_distribution,
     mean_q_distribution,
     parse_fastq,
+    parse_tile_coordinates,
+    per_tile_quality,
     summarise,
 )
 
@@ -29,6 +31,7 @@ DUPLICATION_EXAMPLE = Path(__file__).with_name("duplication_example.fastq")
 DISTRIBUTION_EXAMPLE = Path(__file__).with_name("distribution_example.fastq")
 BASE_CONTENT_EXAMPLE = Path(__file__).with_name("base_content_example.fastq")
 KMER_EXAMPLE = Path(__file__).with_name("kmer_example.fastq")
+TILE_EXAMPLE = Path(__file__).with_name("tile_example.fastq")
 
 
 class TestPhred(unittest.TestCase):
@@ -450,6 +453,75 @@ class TestKmerEnrichment(unittest.TestCase):
         self.assertEqual(kmers["k"], 7)
         self.assertEqual(kmers["possible_kmers"], 16384)
         self.assertEqual(kmers["top_enriched"][0]["observed"], 12)
+
+
+class TestPerTileQuality(unittest.TestCase):
+    def test_parse_modern_and_archive_prefixed_names(self):
+        self.assertEqual(
+            parse_tile_coordinates("NS500640:15:H5Y5HBGXX:1:11101:18351:2043"),
+            (1, 11101),
+        )
+        # ENA style: accession, space, coordinates, mate suffix.
+        self.assertEqual(
+            parse_tile_coordinates(
+                "ERR969284.1 NS500640:15:H5Y5HBGXX:3:23607:1000:2000/1"
+            ),
+            (3, 23607),
+        )
+        # Older five-field names: instrument, lane, tile, x, y.
+        self.assertEqual(
+            parse_tile_coordinates("HWI-ST123:2:1105:1000:2000"), (2, 1105)
+        )
+
+    def test_names_without_coordinates_return_none(self):
+        self.assertIsNone(parse_tile_coordinates("read3_low_quality"))
+        self.assertIsNone(parse_tile_coordinates("SIM:1:FC:1:1101:1000"))
+        self.assertIsNone(
+            parse_tile_coordinates("SIM:1:FC:lane:tile:x:y")
+        )
+
+    def test_synthetic_bad_tile_fails_at_late_positions_only(self):
+        # tile_example.fastq is synthetic: tiles 1101/1102 are Q40
+        # throughout; tile 1103 drops to Q10 for positions 5-8, so
+        # the overall mean there is Q30 and its deviation is -20.
+        result = per_tile_quality(parse_fastq(TILE_EXAMPLE))
+        self.assertEqual(result["verdict"], "fail")
+        self.assertEqual(result["tiles"], 3)
+        self.assertEqual(result["reads_per_tile"]["median"], 4)
+        self.assertEqual(result["tiles_with_fail"], 1)
+        self.assertEqual(result["fail_cells"], 4)
+        worst = result["worst_cell"]
+        self.assertEqual((worst["lane"], worst["tile"]), (1, 1103))
+        self.assertEqual(worst["deviation"], -20.0)
+        self.assertIn(worst["position"], (5, 6, 7, 8))
+
+    def test_thresholds_are_strict(self):
+        def two_tiles(q_low, q_high):
+            return [
+                FastqRecord("SIM:1:FC:1:1101:1000:1000", "ACGT", chr(q_low + 33) * 4),
+                FastqRecord("SIM:1:FC:1:1102:1000:1000", "ACGT", chr(q_high + 33) * 4),
+            ]
+
+        # Deviation exactly -2 passes; exactly -5 warns, not fails.
+        self.assertEqual(per_tile_quality(two_tiles(28, 32))["verdict"], "pass")
+        self.assertEqual(per_tile_quality(two_tiles(25, 35))["verdict"], "warn")
+        self.assertEqual(per_tile_quality(two_tiles(24, 36))["verdict"], "fail")
+
+    def test_not_applicable_without_two_tiles(self):
+        no_coords = [FastqRecord("r1", "ACGT", "IIII"), FastqRecord("r2", "ACGT", "IIII")]
+        result = per_tile_quality(no_coords)
+        self.assertEqual(result["verdict"], "not_applicable")
+        self.assertEqual(result["reads_without_tile_coordinates"], 2)
+        one_tile = [
+            FastqRecord("SIM:1:FC:1:1101:1000:1000", "ACGT", "IIII"),
+            FastqRecord("SIM:1:FC:1:1101:1100:1000", "ACGT", "IIII"),
+        ]
+        self.assertEqual(per_tile_quality(one_tile)["verdict"], "not_applicable")
+
+    def test_summary_includes_per_tile_quality(self):
+        summary = summarise(parse_fastq(TILE_EXAMPLE))
+        self.assertEqual(summary["per_tile_quality"]["verdict"], "fail")
+        self.assertEqual(summary["per_tile_quality"]["tiles"], 3)
 
 
 class TestMalformedInput(unittest.TestCase):

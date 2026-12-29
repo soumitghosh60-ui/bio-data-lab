@@ -52,6 +52,16 @@ numbers a first QC pass needs:
   into the adapter). Exact matching only -- a read with a sequencing
   error inside the adapter will be missed, which is why real tools
   also look at k-mer enrichment;
+* per-tile quality: whether one physical region of the flow cell
+  produced worse base calls than the rest. Illumina read names carry
+  lane/tile coordinates; for each tile and position bioqc compares
+  the tile's mean quality with the mean over all tile-parsed reads
+  at that position (FastQC warns when a tile is more than 2 Phred
+  below that mean, fails above 5). The catch is coverage: the check
+  was designed for full runs with thousands of reads per tile, so
+  on a small or subsampled file a tile-position mean may rest on a
+  handful of reads and cross the thresholds by chance. The report
+  therefore always states reads per tile alongside the verdict;
 * duplication levels: how many reads are exact copies of another read.
   A high level can mean PCR duplicates (the same fragment copied
   during library preparation, adding no new information), but it can
@@ -792,6 +802,178 @@ def kmer_enrichment(
     }
 
 
+def parse_tile_coordinates(name: str) -> tuple[int, int] | None:
+    """Extract (lane, tile) from an Illumina-style read name.
+
+    Modern names look like
+    ``NS500640:15:H5Y5HBGXX:1:11101:18351:2043`` (instrument, run,
+    flow cell, lane, tile, x, y), sometimes preceded by an archive
+    accession and a space, as in ENA files, and sometimes followed
+    by ``/1`` or ``/2``. Older names have five fields
+    (instrument, lane, tile, x, y). Anything else returns None --
+    a name without coordinates is not an error, it just cannot take
+    part in the per-tile check, and guessing would be worse.
+    """
+    for token in name.split():
+        fields = token.split(":")
+        if len(fields) == 7:
+            lane, tile, x, y = fields[3], fields[4], fields[5], fields[6]
+        elif len(fields) == 5:
+            lane, tile, x, y = fields[1], fields[2], fields[3], fields[4]
+        else:
+            continue
+        # A trailing /1 or /2 (mate number) can ride on the y field.
+        y = y.split("/", 1)[0]
+        try:
+            lane_i, tile_i = int(lane), int(tile)
+            int(x)
+            int(y)
+        except ValueError:
+            continue
+        if lane_i > 0 and tile_i > 0:
+            return lane_i, tile_i
+    return None
+
+
+def per_tile_quality(records: list[FastqRecord]) -> dict:
+    """Mean quality per flow-cell tile, as deviation from the mean.
+
+    For each tile and each read position, deviation = the tile's
+    mean Phred score at that position minus the mean over all
+    tile-parsed reads covering that position (read-weighted, so a
+    tile with more reads pulls the reference mean toward itself --
+    stated because FastQC's wording, "the mean for that base
+    across all tiles", does not say how tiles are weighted).
+    FastQC's thresholds: warn when any tile-position is more than
+    2 Phred below the mean, fail when more than 5 below; exactly
+    -2 passes and exactly -5 warns.
+
+    Coverage is reported, not hidden: ``reads_per_tile`` gives the
+    min/median/max, because the verdict means very different
+    things at 15 reads per tile and at 15,000. On ERR969284 (864
+    tiles, median 15 reads each) 529 tiles "fail" somewhere -- but
+    shuffling the tile labels produces almost as many failures, so
+    most of that verdict is small-sample noise, not a broken flow
+    cell. Reads whose names carry no coordinates are excluded and
+    counted; with fewer than two tiles there is nothing to compare
+    and the verdict is ``not_applicable``.
+    """
+    grouped: dict[tuple[int, int], list[FastqRecord]] = {}
+    without_coordinates = 0
+    for record in records:
+        coordinates = parse_tile_coordinates(record.name)
+        if coordinates is None:
+            without_coordinates += 1
+        else:
+            grouped.setdefault(coordinates, []).append(record)
+    parsed = sum(len(reads) for reads in grouped.values())
+    base = {
+        "method": "tile mean Q per position minus mean Q over all "
+        "tile-parsed reads at that position (read-weighted); "
+        "FastQC-style thresholds (warn below -2, fail below -5)",
+        "reads_with_tile_coordinates": parsed,
+        "reads_without_tile_coordinates": without_coordinates,
+        "percent_reads_with_tile_coordinates": round(
+            100 * parsed / len(records), 2
+        )
+        if records
+        else 0.0,
+        "tiles": len(grouped),
+        "lanes": sorted({lane for lane, _tile in grouped}),
+        "warn_below_deviation": -2,
+        "fail_below_deviation": -5,
+    }
+    if len(grouped) < 2:
+        return {
+            **base,
+            "verdict": "not_applicable",
+            "reason": "fewer than two tiles in the read names",
+            "reads_per_tile": None,
+            "tiles_with_warn": 0,
+            "tiles_with_fail": 0,
+            "warn_cells": 0,
+            "fail_cells": 0,
+            "worst_cell": None,
+            "tile_summaries": [],
+        }
+
+    tile_reads = [len(reads) for reads in grouped.values()]
+    max_len = max(
+        len(r.sequence) for reads in grouped.values() for r in reads
+    )
+    overall_mean_q = []
+    for pos in range(max_len):
+        scores = [
+            r.phred[pos]
+            for reads in grouped.values()
+            for r in reads
+            if len(r.sequence) > pos
+        ]
+        overall_mean_q.append(statistics.fmean(scores))
+
+    summaries = []
+    worst_cell = None
+    worst_raw_deviation = None
+    warn_cells = 0
+    fail_cells = 0
+    for (lane, tile), reads in sorted(grouped.items()):
+        deviations = []
+        for pos in range(max_len):
+            scores = [r.phred[pos] for r in reads if len(r.sequence) > pos]
+            if not scores:
+                continue
+            tile_mean = statistics.fmean(scores)
+            deviations.append(
+                {
+                    "position": pos + 1,
+                    "reads_covering": len(scores),
+                    "tile_mean_q": round(tile_mean, 2),
+                    "overall_mean_q": round(overall_mean_q[pos], 2),
+                    "deviation": tile_mean - overall_mean_q[pos],
+                }
+            )
+        worst = min(deviations, key=lambda cell: cell["deviation"])
+        tile_warn = sum(1 for c in deviations if c["deviation"] < -2)
+        tile_fail = sum(1 for c in deviations if c["deviation"] < -5)
+        warn_cells += tile_warn
+        fail_cells += tile_fail
+        all_scores = [q for r in reads for q in r.phred]
+        summaries.append(
+            {
+                "lane": lane,
+                "tile": tile,
+                "reads": len(reads),
+                "mean_q": round(statistics.fmean(all_scores), 2),
+                "worst_deviation": round(worst["deviation"], 2),
+                "worst_position": worst["position"],
+                "warn_positions": tile_warn,
+                "fail_positions": tile_fail,
+            }
+        )
+        candidate = {"lane": lane, "tile": tile, "reads": len(reads), **worst}
+        candidate["deviation"] = round(candidate["deviation"], 2)
+        if worst_cell is None or worst["deviation"] < worst_raw_deviation:
+            worst_cell = candidate
+            worst_raw_deviation = worst["deviation"]
+
+    summaries.sort(key=lambda row: (row["worst_deviation"], row["lane"], row["tile"]))
+    return {
+        **base,
+        "verdict": "fail" if fail_cells else "warn" if warn_cells else "pass",
+        "reads_per_tile": {
+            "min": min(tile_reads),
+            "median": statistics.median(tile_reads),
+            "max": max(tile_reads),
+        },
+        "tiles_with_warn": sum(1 for s in summaries if s["warn_positions"]),
+        "tiles_with_fail": sum(1 for s in summaries if s["fail_positions"]),
+        "warn_cells": warn_cells,
+        "fail_cells": fail_cells,
+        "worst_cell": worst_cell,
+        "tile_summaries": summaries,
+    }
+
+
 def parse_fastq(path: str | Path) -> list[FastqRecord]:
     """Parse a (optionally gzipped) FASTQ file, validating as we go.
 
@@ -909,6 +1091,7 @@ def summarise(
         "kmer_enrichment": kmer_enrichment(
             records, k=kmer_size, top=kmer_top, min_observed=kmer_min_observed
         ),
+        "per_tile_quality": per_tile_quality(records),
     }
 
 
@@ -1037,6 +1220,31 @@ def format_report(summary: dict, source: str) -> str:
                 f"{row['mean_start_position']:g}, "
                 f"{row['percent_starting_in_first_5']:g}% starting in "
                 f"first 5 bases"
+            )
+    tile_quality = summary.get("per_tile_quality")
+    if tile_quality:
+        if tile_quality["verdict"] == "not_applicable":
+            lines.append(
+                "  per-tile quality      : not applicable "
+                f"({tile_quality['reads_with_tile_coordinates']} of "
+                f"{summary['reads']} reads carry lane/tile coordinates, "
+                f"{tile_quality['tiles']} tile(s))"
+            )
+        else:
+            worst = tile_quality["worst_cell"]
+            per_tile = tile_quality["reads_per_tile"]
+            lines.append(
+                f"  per-tile quality      : {tile_quality['verdict']} "
+                f"({tile_quality['tiles']} tiles, "
+                f"{per_tile['median']:g} reads/tile median "
+                f"[{per_tile['min']}-{per_tile['max']}], "
+                f"{tile_quality['tiles_with_fail']} tiles with a fail "
+                f"position, {tile_quality['fail_cells']} fail cells; "
+                f"worst lane {worst['lane']} tile {worst['tile']} "
+                f"position {worst['position']}: mean Q "
+                f"{worst['tile_mean_q']:g} vs {worst['overall_mean_q']:g} "
+                f"overall, deviation {worst['deviation']:g}; "
+                f"FastQC-style: warn below -2, fail below -5)"
             )
     return "\n".join(lines)
 
