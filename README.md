@@ -46,6 +46,7 @@ build something small and real, and explain it clearly.
 | 25 | `bioqc/` per-base content | Per-position A/C/G/T/N content with FastQC pair-difference verdicts: on real ERR969284 positions 1–79 all pass but position 80 has 0% A (fail, matching FastQC), hidden by balanced overall composition; 43 unit tests |
 | 26 | `bioqc/` k-mer enrichment | Most-enriched 7-mers vs the file's own composition: a dinucleotide (Markov) null puts the adapter fragment `GGAAGAG` first on real ERR969284 (5.43x) where the naive independence null misleadingly ranks `AAAAAAA` first (9.27x); positional concentration separates adapter from genomic repeats; 49 unit tests |
 | 27 | `bioqc/` per-tile quality | Lane/tile parsed from Illumina read names; tile mean Q per position vs the all-read mean (FastQC warn below -2, fail below -5). Reproduces FastQC's FAIL on ERR969284 (529 of 864 tiles) -- then a tile-label permutation control shows almost all of it is noise at a median of 15 reads per tile; 55 unit tests |
+| 28 | Week 4 recap | Summary of Days 22–27: bioqc checked against FastQC on real public data, and what each new module taught about averages, binning, null models and noise |
 
 ## Why GC content?
 
@@ -1034,6 +1035,66 @@ sample data) plants one tile dropping from Q40 to Q10 at positions
 5-8; bioqc fails exactly those four cells at deviation -20. 55
 unit tests pass. Details:
 [`bioqc/real_data_validation.md`](bioqc/real_data_validation.md).
+
+## Day 28 — Week 4 recap: real data argues back
+
+Four weeks in: **15 standalone scripts, one CLI tool, and 4 weekly
+recaps.** Week 3 ended with a promise — run bioqc on data I did not
+design, and compare it with FastQC. Week 4 kept that promise, then
+spent five days on what the comparison exposed. Every number below
+comes from the same real public file (ENA run ERR969284, *E. coli*,
+12,709 reads) unless it says synthetic, and the test suite was
+re-run today: **55 unit tests, all passing.**
+
+| Day | Project | The one number to remember |
+|-----|---------|----------------------------|
+| 22 | bioqc vs FastQC on real data | 105 reads (0.83%) were adapter dimer that *both* tools' adapter checks missed; a new TruSeq seed fixed it |
+| 23 | Distributions | A synthetic file with mean GC exactly 50.0% that almost no read is near — the average described no actual read |
+| 24 | GC normality | Naive binning manufactured a 50.18% "fail"; quantisation-weighted binning gives 23.11% (warn), matching FastQC |
+| 25 | Per-base content | Positions 1–79 pass, position 80 has 0% A — a fail hidden by balanced overall composition |
+| 26 | k-mer enrichment | The naive null ranks `AAAAAAA` first (9.27x); a dinucleotide null puts the adapter fragment `GGAAGAG` first (5.43x) |
+| 27 | Per-tile quality | 529 of 864 tiles "fail", but shuffling tile labels gives almost the same FAIL at a median of 15 reads per tile |
+
+**What I learned this week**
+
+1. **Real data finds blind spots that designed data cannot.**
+   My synthetic test files proved bioqc computed what I claimed.
+   They could not prove I had claimed the right things: the real
+   file contained an adapter form neither bioqc nor FastQC's
+   adapter module was looking for, and only FastQC's
+   overrepresented-sequences module named it. A reference tool is
+   not just a scoreboard — it is a second pair of eyes with
+   different blind spots.
+2. **An average is a summary, not a description.** Mean, median
+   and overall GC can all sit at 50% over a bimodal file (Day 23),
+   and balanced overall base composition can hide a position with
+   no A at all (Day 25). Distributions and per-position views are
+   not decoration; they are where the structure lives.
+3. **The null model is the check.** Day 26's enrichment ranking
+   flipped when the expected counts came from a dinucleotide
+   model instead of base independence, and Day 27's FAIL mostly
+   evaporated under a label shuffle. "Enriched" and "failing" only
+   mean something against a stated expectation — choose the
+   expectation carelessly and the tool manufactures findings.
+4. **Implementation details are scientific decisions.** How GC
+   values are binned moved a verdict from 50.18% fail to 23.11%
+   warn (Day 24). That was not a cosmetic bug; the binning *was*
+   the result. The same held for thresholds all month: every
+   cutoff has a price on both sides, so it gets stated, tested,
+   and printed next to the verdict.
+5. **Honest limits, still.** bioqc has now been checked against
+   FastQC on one small public file — 12,709 reads, one organism,
+   one instrument run. That is evidence, not proof: paired-end
+   data, larger runs and other species may expose new gaps, and
+   bioqc remains a learning tool, not a FastQC replacement. What
+   Week 4 did establish is a method I trust: real public data
+   first, a reference to argue with, a control for every claim,
+   and limits written down where a reader can see them.
+
+**Next:** the same method on the next flagship step — RNA-seq
+differential expression from real public counts, with the data
+source and licence checked before any analysis, and a baseline
+and control stated before any result.
 
 ## Run it
 
