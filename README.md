@@ -8,6 +8,13 @@ built one day at a time as I learn both fields.
 The long-term goal: bioinformatics. The method: show up every day,
 build something small and real, and explain it clearly.
 
+## Research reports
+
+- [Plant sampling bias and species identification](studies/plant-sampling/README.md) · [PDF](studies/plant-sampling/Plant-Sampling-Study.pdf) · [বাংলায় ফলাফল](studies/plant-sampling/Plant-Sampling-BN.html)  
+  How equal species counts can hide large differences in recall across training samples.
+- [Selective omission of short petals in the Iris dataset](studies/iris-selection/README.md)  
+  What happens to a correlation when seven flowers lie just below a selection cutoff?
+
 ## Projects
 
 | # | Project | What it does |
@@ -121,6 +128,8 @@ suspicious. Running the script also saves a box plot
 ```bash
 python numpy_measurements.py
 ```
+
+<a name="day-6"></a>
 
 ## Day 6 — Mendel's ratios are probability, not destiny
 
@@ -254,6 +263,8 @@ and Km markers.
 python enzyme_kinetics.py
 ```
 
+<a name="day-10"></a>
+
 ## Day 10 — Iris, seen properly: three charts, three arguments
 
 Day 2 explored Iris with numbers. This is the same dataset, looked at
@@ -332,6 +343,8 @@ population sizes, and the slow selection curve.
 ```bash
 python hardy_weinberg.py
 ```
+
+<a name="day-12"></a>
 
 ## Day 12 — Plant growth: the average effect that is wrong twice
 
