@@ -32,7 +32,7 @@ The separate [climate comparison](results/climate.csv) uses published *Rhododend
 
 ## Contributions and status
 
-Soumit Ghosh chose the research direction. OpenAI ChatGPT designed and ran the analysis, checked the outputs, and drafted the code, charts and text. The original seven result files were regenerated and matched byte for byte on 29 December. Independent human review and field validation remain outstanding. No preregistration or claim of publication priority.
+Soumit Ghosh chose the research direction. See [page 4 of the original report](Plant-Sampling-Study.pdf#page=4) for the full account of how the analysis and report were produced. The original seven result files were regenerated and matched byte for byte on 29 December. Independent human review and field validation remain outstanding. No preregistration or claim of publication priority.
 
 To use the Bengali explorer, download the HTML file and open it in a browser. The PDF and explorer cover the original analysis. The new class-level comparison appears above.
 
