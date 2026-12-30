@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 578" width="1000" height="578" role="img" aria-labelledby="title desc">
+<title id="title">Averages hide errors at opposite ends of the leaf length range</title>
+<desc id="desc">Flavia LDA. With only shorter examples in training, 45.83 percent of longer test leaves are correctly classified. With only longer training examples, 46.24 percent of shorter test leaves are correctly classified. The shaded range is the common screening result across both datasets and both models.</desc>
+<rect width="1000" height="578" fill="#f9faf7" rx="16"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#152e39">
+<text x="41" y="41" font-size="15" font-weight="700" fill="#50676c" text-anchor="start">FLAVIA     /     LINEAR DISCRIMINANT ANALYSIS     /     400 SPLITS</text>
+<text x="40" y="84" font-size="32" font-weight="700" fill="#152e39" text-anchor="start">Which test leaves does the model recognise?</text>
+<line x1="42" x2="76" y1="121" y2="121" stroke="#007269" stroke-width="5"/>
+<text x="88" y="127" font-size="19" font-weight="700" fill="#007269" text-anchor="start">Shorter test leaves</text>
+<line x1="346" x2="380" y1="121" y2="121" stroke="#b94b20" stroke-width="5"/>
+<text x="392" y="127" font-size="19" font-weight="700" fill="#b94b20" text-anchor="start">Longer test leaves</text>
+<line x1="654" x2="688" y1="121" y2="121" stroke="#263954" stroke-width="5"/>
+<text x="700" y="127" font-size="19" font-weight="700" fill="#263954" text-anchor="start">All test leaves</text>
+<rect x="379" y="157" width="308" height="315" fill="#e0eee4"/>
+<line x1="93" x2="929" y1="472" y2="472" stroke="#ccd6d4" stroke-width="1"/>
+<text x="78" y="478" font-size="16" font-weight="400" fill="#465e67" text-anchor="end">40%</text>
+<line x1="93" x2="929" y1="427" y2="427" stroke="#ccd6d4" stroke-width="1"/>
+<text x="78" y="433" font-size="16" font-weight="400" fill="#465e67" text-anchor="end">45%</text>
+<line x1="93" x2="929" y1="382" y2="382" stroke="#ccd6d4" stroke-width="1"/>
+<text x="78" y="388" font-size="16" font-weight="400" fill="#465e67" text-anchor="end">50%</text>
+<line x1="93" x2="929" y1="337" y2="337" stroke="#ccd6d4" stroke-width="1"/>
+<text x="78" y="343" font-size="16" font-weight="400" fill="#465e67" text-anchor="end">55%</text>
+<line x1="93" x2="929" y1="292" y2="292" stroke="#ccd6d4" stroke-width="1"/>
+<text x="78" y="298" font-size="16" font-weight="400" fill="#465e67" text-anchor="end">60%</text>
+<line x1="93" x2="929" y1="247" y2="247" stroke="#ccd6d4" stroke-width="1"/>
+<text x="78" y="253" font-size="16" font-weight="400" fill="#465e67" text-anchor="end">65%</text>
+<line x1="93" x2="929" y1="202" y2="202" stroke="#ccd6d4" stroke-width="1"/>
+<text x="78" y="208" font-size="16" font-weight="400" fill="#465e67" text-anchor="end">70%</text>
+<line x1="93" x2="929" y1="157" y2="157" stroke="#ccd6d4" stroke-width="1"/>
+<text x="78" y="163" font-size="16" font-weight="400" fill="#465e67" text-anchor="end">75%</text>
+<text x="93" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">0</text>
+<text x="137" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">1</text>
+<text x="181" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">2</text>
+<text x="225" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">3</text>
+<text x="269" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">4</text>
+<text x="313" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">5</text>
+<text x="357" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">6</text>
+<text x="401" y="498" font-size="17" font-weight="700" fill="#145d40" text-anchor="middle">7</text>
+<text x="445" y="498" font-size="17" font-weight="700" fill="#145d40" text-anchor="middle">8</text>
+<text x="489" y="498" font-size="17" font-weight="700" fill="#145d40" text-anchor="middle">9</text>
+<text x="533" y="498" font-size="17" font-weight="700" fill="#145d40" text-anchor="middle">10</text>
+<text x="577" y="498" font-size="17" font-weight="700" fill="#145d40" text-anchor="middle">11</text>
+<text x="621" y="498" font-size="17" font-weight="700" fill="#145d40" text-anchor="middle">12</text>
+<text x="665" y="498" font-size="17" font-weight="700" fill="#145d40" text-anchor="middle">13</text>
+<text x="709" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">14</text>
+<text x="753" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">15</text>
+<text x="797" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">16</text>
+<text x="841" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">17</text>
+<text x="885" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">18</text>
+<text x="929" y="498" font-size="17" font-weight="400" fill="#40555a" text-anchor="middle">19</text>
+<polyline points="93,232.67 137,227.01 181,222.92 225,220.89 269,221.86 313,225.65 357,229.23 401,235.14 445,241.10 489,248.06 533,254.25 577,263.52 621,274.74 665,288.67 709,303.56 753,319.87 797,336.72 841,354.89 885,378.26 929,415.80" fill="none" stroke="#007269" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="93" cy="232.67" r="3.7" fill="#007269"/>
+<circle cx="137" cy="227.01" r="3.7" fill="#007269"/>
+<circle cx="181" cy="222.92" r="3.7" fill="#007269"/>
+<circle cx="225" cy="220.89" r="3.7" fill="#007269"/>
+<circle cx="269" cy="221.86" r="3.7" fill="#007269"/>
+<circle cx="313" cy="225.65" r="3.7" fill="#007269"/>
+<circle cx="357" cy="229.23" r="3.7" fill="#007269"/>
+<circle cx="401" cy="235.14" r="3.7" fill="#007269"/>
+<circle cx="445" cy="241.10" r="3.7" fill="#007269"/>
+<circle cx="489" cy="248.06" r="3.7" fill="#007269"/>
+<circle cx="533" cy="254.25" r="3.7" fill="#007269"/>
+<circle cx="577" cy="263.52" r="3.7" fill="#007269"/>
+<circle cx="621" cy="274.74" r="3.7" fill="#007269"/>
+<circle cx="665" cy="288.67" r="3.7" fill="#007269"/>
+<circle cx="709" cy="303.56" r="3.7" fill="#007269"/>
+<circle cx="753" cy="319.87" r="3.7" fill="#007269"/>
+<circle cx="797" cy="336.72" r="3.7" fill="#007269"/>
+<circle cx="841" cy="354.89" r="3.7" fill="#007269"/>
+<circle cx="885" cy="378.26" r="3.7" fill="#007269"/>
+<circle cx="929" cy="415.80" r="3.7" fill="#007269"/>
+<polyline points="93,419.54 137,396.75 181,376.48 225,356.55 269,338.28 313,320.51 357,304.23 401,287.80 445,272.49 489,259.12 533,245.07 577,232.75 621,222.06 665,209.99 709,199.96 753,190.38 797,181.36 841,174.10 885,169.57 929,166.92" fill="none" stroke="#b94b20" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="93" cy="419.54" r="3.7" fill="#b94b20"/>
+<circle cx="137" cy="396.75" r="3.7" fill="#b94b20"/>
+<circle cx="181" cy="376.48" r="3.7" fill="#b94b20"/>
+<circle cx="225" cy="356.55" r="3.7" fill="#b94b20"/>
+<circle cx="269" cy="338.28" r="3.7" fill="#b94b20"/>
+<circle cx="313" cy="320.51" r="3.7" fill="#b94b20"/>
+<circle cx="357" cy="304.23" r="3.7" fill="#b94b20"/>
+<circle cx="401" cy="287.80" r="3.7" fill="#b94b20"/>
+<circle cx="445" cy="272.49" r="3.7" fill="#b94b20"/>
+<circle cx="489" cy="259.12" r="3.7" fill="#b94b20"/>
+<circle cx="533" cy="245.07" r="3.7" fill="#b94b20"/>
+<circle cx="577" cy="232.75" r="3.7" fill="#b94b20"/>
+<circle cx="621" cy="222.06" r="3.7" fill="#b94b20"/>
+<circle cx="665" cy="209.99" r="3.7" fill="#b94b20"/>
+<circle cx="709" cy="199.96" r="3.7" fill="#b94b20"/>
+<circle cx="753" cy="190.38" r="3.7" fill="#b94b20"/>
+<circle cx="797" cy="181.36" r="3.7" fill="#b94b20"/>
+<circle cx="841" cy="174.10" r="3.7" fill="#b94b20"/>
+<circle cx="885" cy="169.57" r="3.7" fill="#b94b20"/>
+<circle cx="929" cy="166.92" r="3.7" fill="#b94b20"/>
+<polyline points="93,326.31 137,312.07 181,299.87 225,288.87 269,280.20 313,273.18 357,266.81 401,261.53 445,256.83 489,253.60 533,249.65 577,248.10 621,248.34 665,249.24 709,251.65 753,254.98 797,258.87 841,264.30 885,273.68 929,291.09" fill="none" stroke="#263954" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="93" cy="326.31" r="3.7" fill="#263954"/>
+<circle cx="137" cy="312.07" r="3.7" fill="#263954"/>
+<circle cx="181" cy="299.87" r="3.7" fill="#263954"/>
+<circle cx="225" cy="288.87" r="3.7" fill="#263954"/>
+<circle cx="269" cy="280.20" r="3.7" fill="#263954"/>
+<circle cx="313" cy="273.18" r="3.7" fill="#263954"/>
+<circle cx="357" cy="266.81" r="3.7" fill="#263954"/>
+<circle cx="401" cy="261.53" r="3.7" fill="#263954"/>
+<circle cx="445" cy="256.83" r="3.7" fill="#263954"/>
+<circle cx="489" cy="253.60" r="3.7" fill="#263954"/>
+<circle cx="533" cy="249.65" r="3.7" fill="#263954"/>
+<circle cx="577" cy="248.10" r="3.7" fill="#263954"/>
+<circle cx="621" cy="248.34" r="3.7" fill="#263954"/>
+<circle cx="665" cy="249.24" r="3.7" fill="#263954"/>
+<circle cx="709" cy="251.65" r="3.7" fill="#263954"/>
+<circle cx="753" cy="254.98" r="3.7" fill="#263954"/>
+<circle cx="797" cy="258.87" r="3.7" fill="#263954"/>
+<circle cx="841" cy="264.30" r="3.7" fill="#263954"/>
+<circle cx="885" cy="273.68" r="3.7" fill="#263954"/>
+<circle cx="929" cy="291.09" r="3.7" fill="#263954"/>
+<text x="533" y="185" font-size="17" font-weight="700" fill="#145d40" text-anchor="middle">7–13 pass the study criteria</text>
+<text x="511" y="535" font-size="20" font-weight="700" fill="#152e39" text-anchor="middle">Training examples from the longer half, out of 19 per species</text>
+<text x="511" y="562" font-size="16" font-weight="400" fill="#50676c" text-anchor="middle">Shading shows the common range across both models and both datasets.</text>
+</g></svg>

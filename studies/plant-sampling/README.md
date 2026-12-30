@@ -3,6 +3,12 @@
 **Exploratory report · 29 December 2026 · Bio Data Lab**  
 [Original four-page report, 28 December](Plant-Sampling-Study.pdf) · [বাংলা ইন্টার‌্যাক্টিভ ফলাফল](Plant-Sampling-BN.html) · [Code](study.py) · [Results](results/summary.csv)
 
+## How does the mix of shorter and longer examples affect identification?
+
+[Read the 20-mix experiment](length-mix/README.md) · [বাংলায় পড়ুন](length-mix/Bangla.md) · [Results by species](length-mix/species.csv)
+
+With only shorter examples in training, Flavia LDA recognised 45.83% of longer test leaves. With 9 shorter and 10 longer examples per species, that rate rose to 65.21%, while the shorter-leaf rate fell from 66.59% to 64.19%. The new experiment used 400 paired splits. [See how the criteria change the range of workable mixes.](length-mix/README.md#what-the-average-missed)
+
 ## Does equal representation protect every species?
 
 **Equal counts left some species at a disadvantage.** Even with 19 training examples per species, the length distribution changed which plants the models recognised. With only longer-petalled examples for training, the LDA classifier correctly identified 74.10% of test *Iris virginica*, down from 93.60% under random selection. Overall accuracy fell by 4.88 percentage points, masking a **19.50-point loss** for this species.
