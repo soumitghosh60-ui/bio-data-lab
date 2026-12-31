@@ -47,6 +47,7 @@ build something small and real, and explain it clearly.
 | 26 | `bioqc/` k-mer enrichment | Most-enriched 7-mers vs the file's own composition: a dinucleotide (Markov) null puts the adapter fragment `GGAAGAG` first on real ERR969284 (5.43x) where the naive independence null misleadingly ranks `AAAAAAA` first (9.27x); positional concentration separates adapter from genomic repeats; 49 unit tests |
 | 27 | `bioqc/` per-tile quality | Lane/tile parsed from Illumina read names; tile mean Q per position vs the all-read mean (FastQC warn below -2, fail below -5). Reproduces FastQC's FAIL on ERR969284 (529 of 864 tiles) -- then a tile-label permutation control shows almost all of it is noise at a median of 15 reads per tile; 55 unit tests |
 | 28 | Week 4 recap | Summary of Days 22–27: bioqc checked against FastQC on real public data, and what each new module taught about averages, binning, null models and noise |
+| 29 | `rnaseq/` counts QC | RNA-seq flagship step 1: real GEO GSE60450 mouse mammary counts (27,179 genes x 12 samples) fetched with MD5 check and strictly parsed; library sizes are even (20.0–24.7M) but composition is not — top 10 genes take 53–54% of lactating luminal libraries vs ~6% in virgin, the bias median-of-ratios normalisation must correct; 9 unit tests |
 
 ## Why GC content?
 
@@ -1095,6 +1096,35 @@ re-run today: **55 unit tests, all passing.**
 differential expression from real public counts, with the data
 source and licence checked before any analysis, and a baseline
 and control stated before any result.
+
+## Day 29 — RNA-seq flagship step 1: check the counts before testing anything
+
+Week 4 ended with a promise: the same method on RNA-seq differential
+expression from real public counts, source and licence checked first.
+Today is that first step, in the new `rnaseq/` folder — no tests yet,
+just fetching and interrogating the matrix.
+
+**Data:** GEO **GSE60450** (Fu et al., *Nat Cell Biol* 2015): luminal
+and basal cells from the mouse mammary gland at virgin, pregnant and
+lactating stages, 2 replicates per group, 12 samples, 27,179 genes. The
+counts file is public in the GEO archive and is downloaded by the
+script, not committed here; its MD5 is recorded and checked, and the
+sample metadata (with GEO accessions) is committed as
+`rnaseq/sample_metadata.csv`. One limit is stated before any result:
+lane is confounded with cell type (luminal = L001, basal = L002), so
+stage comparisons within a cell type will lead, not luminal-vs-basal.
+
+**What the QC found:** 5,787 genes are zero in every sample. Library
+sizes sit in a narrow band, 20.0–24.7M — depth is not the story.
+Composition is: the top 10 genes take **53–54%** of lactating luminal
+libraries (milk-protein genes switching on) versus about **6%** in
+virgin samples, and detected genes drop from ~18,400 to ~16,700 along
+the same gradient. That single table is why library-size normalisation
+would mislead here — it would shift every other gene's fold change —
+and it sets up tomorrow's step: median-of-ratios size factors, checked
+against the naive scaling. 9 unit tests cover the strict parser
+(duplicate IDs, negative/float counts, column-order mismatch all
+rejected).
 
 ## Run it
 
