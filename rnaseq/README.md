@@ -73,10 +73,75 @@ every other gene's apparent fold change; that is exactly the bias the
 next step (median-of-ratios size factors) exists to correct, and this
 table is the evidence it is needed before a single test is run.
 
+## Step 2 (Day 30): normalisation — the median gene, not the total
+
+`normalise.py` implements two scalings from scratch (standard library
+only): library-size factors (the naive baseline, geometric-mean centred)
+and median-of-ratios size factors (Anders & Huber 2010, the DESeq2
+method — each sample's factor is the median ratio of its counts to each
+gene's geometric mean across samples, over the 14,483 genes positive in
+every sample; genes with a zero anywhere cannot form a ratio and are
+excluded and counted, not patched over).
+
+```bash
+python3 normalise.py                     # download if needed, then compare
+python3 -m unittest test_normalise       # 10 unit tests (known answers)
+```
+
+### What the comparison found
+
+| Sample | Group | Library factor | Median-of-ratios | Ratio |
+|---|---|---:|---:|---:|
+| MCL1-DG | basal/virgin | 1.038 | 1.294 | 1.246 |
+| MCL1-DH | basal/virgin | 0.974 | 1.193 | 1.226 |
+| MCL1-DI | basal/pregnant | 1.077 | 1.211 | 1.124 |
+| MCL1-DJ | basal/pregnant | 1.013 | 1.077 | 1.063 |
+| MCL1-DK | basal/lactating | 0.962 | 0.986 | 1.024 |
+| MCL1-DL | basal/lactating | 0.895 | 0.973 | 1.087 |
+| MCL1-LA | luminal/virgin | 0.911 | 1.282 | 1.407 |
+| MCL1-LB | luminal/virgin | 0.970 | 1.361 | 1.403 |
+| MCL1-LC | luminal/pregnant | 0.994 | 1.032 | 1.038 |
+| MCL1-LD | luminal/pregnant | 0.983 | 0.919 | 0.935 |
+| MCL1-LE | luminal/lactating | 1.105 | 0.570 | 0.515 |
+| MCL1-LF | luminal/lactating | 1.102 | 0.576 | 0.522 |
+
+The diagnostic is the median gene's log2 fold change in a stage
+contrast (genes with mean raw count >= 10 in a group; 0.5 pseudocount).
+If normalisation worked it sits near 0 — that is the method's working
+assumption, that most genes do not change:
+
+| Contrast | Method | Median log2FC | \|log2FC\| > 1 | log2FC < -1 |
+|---|---|---:|---:|---:|
+| Luminal lactating vs virgin (14,669 genes) | none | -1.268 | 65.85% | 60.61% |
+| | library size | **-1.497** | 73.32% | **68.87%** |
+| | median-of-ratios | **-0.067** | 37.01% | 20.76% |
+| Basal lactating vs virgin (15,173 genes) | none | -0.319 | 25.50% | 19.71% |
+| | library size | -0.203 | 23.44% | 16.72% |
+| | median-of-ratios | **0.024** | 22.01% | 12.36% |
+
+Library-size scaling is worse than doing nothing here: lactating
+libraries are slightly *larger*, so it scales the already-shrunken
+ordinary genes down further, and 69% of genes look more than two-fold
+down-regulated. That is the composition bias from Step 1 made numeric —
+milk-protein genes taking half the pie shrink every other slice.
+Median-of-ratios centres the median gene at -0.07 (not exactly 0: the
+contrast filter and pseudocount differ from the factor estimation, and
+some real shift may remain). The basal contrast is the built-in
+control: composition barely moves there, both methods roughly agree,
+and median-of-ratios still centres best (0.02). Even after correct
+normalisation 37% of luminal genes pass |log2FC| > 1 — lactation is a
+genuinely large transcriptional change, which is exactly why the
+assumption "most genes unchanged" is stated rather than hidden: if it
+failed completely, no scaling could separate biology from depth, and
+spike-ins would be needed. A synthetic unit test pins the mechanism: 99
+identical genes plus one gene taking half of sample B's library —
+library scaling claims B was sequenced ~2x deeper, median-of-ratios
+correctly returns a factor ratio of 1.
+
 ## Roadmap
 
 1. ~~Fetch + QC the count matrix~~ (Day 29)
-2. Median-of-ratios normalisation, checked against library-size scaling
+2. ~~Median-of-ratios normalisation, checked against library-size scaling~~ (Day 30)
 3. Dispersion estimation and a negative-binomial Wald test from scratch
 4. Benjamini–Hochberg FDR, volcano plot, and a shuffled-label control
 5. Compare against a reference implementation and write up the limits

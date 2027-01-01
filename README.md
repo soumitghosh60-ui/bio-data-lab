@@ -48,6 +48,7 @@ build something small and real, and explain it clearly.
 | 27 | `bioqc/` per-tile quality | Lane/tile parsed from Illumina read names; tile mean Q per position vs the all-read mean (FastQC warn below -2, fail below -5). Reproduces FastQC's FAIL on ERR969284 (529 of 864 tiles) -- then a tile-label permutation control shows almost all of it is noise at a median of 15 reads per tile; 55 unit tests |
 | 28 | Week 4 recap | Summary of Days 22–27: bioqc checked against FastQC on real public data, and what each new module taught about averages, binning, null models and noise |
 | 29 | `rnaseq/` counts QC | RNA-seq flagship step 1: real GEO GSE60450 mouse mammary counts (27,179 genes x 12 samples) fetched with MD5 check and strictly parsed; library sizes are even (20.0–24.7M) but composition is not — top 10 genes take 53–54% of lactating luminal libraries vs ~6% in virgin, the bias median-of-ratios normalisation must correct; 9 unit tests |
+| 30 | `rnaseq/` normalisation | Median-of-ratios size factors (DESeq2 method) from scratch vs library-size scaling on GSE60450: lactating luminal factors 0.57 vs 1.10; library scaling puts the median gene at log2FC -1.50 (lactating vs virgin luminal, 68.9% of genes apparently >2x down), median-of-ratios centres it at -0.07; basal control agrees under both; 19 unit tests |
 
 ## Why GC content?
 
@@ -1125,6 +1126,34 @@ and it sets up tomorrow's step: median-of-ratios size factors, checked
 against the naive scaling. 9 unit tests cover the strict parser
 (duplicate IDs, negative/float counts, column-order mismatch all
 rejected).
+
+## Day 30 — RNA-seq step 2: the median gene, not the total
+
+Yesterday's QC set the trap; today is the correction, implemented from
+scratch in `rnaseq/normalise.py`: library-size scaling (the naive
+baseline) against median-of-ratios size factors (Anders & Huber 2010,
+the DESeq2 method), on the same real GSE60450 counts. 14,483 of 27,179
+genes are positive in every sample and form the ratios; the rest are
+excluded and counted, not patched over.
+
+**The numbers:** lactating luminal samples get a library factor of
+1.10 but a median-of-ratios factor of **0.57** — the median gene there
+really does sit at about half its cross-sample level, because
+milk-protein genes took half the reads. The check is the median gene's
+log2 fold change, lactating vs virgin luminal (14,669 genes): no
+normalisation gives -1.27, library-size scaling makes it *worse*
+(-1.50, with 68.9% of genes apparently more than two-fold down),
+median-of-ratios centres it at **-0.07**. Basal cells are the built-in
+control — composition barely moves, both methods roughly agree, median
+log2FC 0.02 under median-of-ratios — which is how I know the luminal
+shift was composition, not a bug. A synthetic test pins the mechanism:
+99 identical genes plus one giant gene, library scaling claims ~2x
+depth, median-of-ratios correctly says 1. The assumption underneath —
+most genes do not change — is stated in the README, with its limit:
+37% of luminal genes still pass |log2FC| > 1 after normalisation,
+because lactation really is that big a change. 19 unit tests pass
+across the rnaseq folder. Next: dispersion and a negative-binomial
+test, so fold changes get uncertainty attached.
 
 ## Run it
 
