@@ -3,6 +3,12 @@
 **Exploratory report · 29 December 2026 · Bio Data Lab**  
 [Original four-page report, 28 December](Plant-Sampling-Study.pdf) · [বাংলা ইন্টার‌্যাক্টিভ ফলাফল](Plant-Sampling-BN.html) · [Code](study.py) · [Results](results/summary.csv)
 
+## Can a small training set cover the full length range?
+
+**1 January 2027** · [Sample size experiment](sample-size/README.md) · [বাংলায় ফলাফল](sample-size/Bangla.md) · [Chart](sample-size/coverage.svg)
+
+With five training examples per species in Flavia, the five-nearest-neighbours classifier averaged 56.31% accuracy with random selection and 58.54% with evenly spaced length ranks. Of 400 paired splits, spaced selection won 307, tied 7 and lost 86. Five of 32 species still had lower mean recall. The improvement shrank to 0.79 percentage points at 19 examples.
+
 ## How does the mix of shorter and longer examples affect identification?
 
 [Read the 20-mix experiment](length-mix/README.md) · [বাংলায় পড়ুন](length-mix/Bangla.md) · [Results by species](length-mix/species.csv)
