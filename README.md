@@ -49,6 +49,7 @@ build something small and real, and explain it clearly.
 | 28 | Week 4 recap | Summary of Days 22–27: bioqc checked against FastQC on real public data, and what each new module taught about averages, binning, null models and noise |
 | 29 | `rnaseq/` counts QC | RNA-seq flagship step 1: real GEO GSE60450 mouse mammary counts (27,179 genes x 12 samples) fetched with MD5 check and strictly parsed; library sizes are even (20.0–24.7M) but composition is not — top 10 genes take 53–54% of lactating luminal libraries vs ~6% in virgin, the bias median-of-ratios normalisation must correct; 9 unit tests |
 | 30 | `rnaseq/` normalisation | Median-of-ratios size factors (DESeq2 method) from scratch vs library-size scaling on GSE60450: lactating luminal factors 0.57 vs 1.10; library scaling puts the median gene at log2FC -1.50 (lactating vs virgin luminal, 68.9% of genes apparently >2x down), median-of-ratios centres it at -0.07; basal control agrees under both; 19 unit tests |
+| 31 | `rnaseq/` dispersion + Wald test | Negative-binomial dispersion (method of moments per group, precision-weighted, shrunk toward a winsorised-mean trend) and a Wald test from scratch on GSE60450: 14,723 genes tested, median alpha 0.0077 with 9.4% of gene-wise estimates at/below zero; Poisson calls 10,031 luminal genes at p<0.001 vs 7,132 under shrunk dispersion (raw p, FDR next); 37 unit tests |
 
 ## Why GC content?
 
@@ -1154,6 +1155,38 @@ most genes do not change — is stated in the README, with its limit:
 because lactation really is that big a change. 19 unit tests pass
 across the rnaseq folder. Next: dispersion and a negative-binomial
 test, so fold changes get uncertainty attached.
+
+## Day 31 — RNA-seq step 3: fold changes get uncertainty
+
+Normalisation put the samples on a common scale; today
+`rnaseq/dispersion_wald.py` asks whether a fold change is larger than
+replicate noise, using the negative-binomial model behind DESeq2 and
+edgeR: variance = mean + alpha * mean^2. The dispersion alpha is
+estimated per gene by method of moments within each of the six
+groups, precision-weighted across groups, and shrunk toward a
+mean-expression trend -- borrowing strength, because two replicates
+per group cannot pin down a gene's variance alone.
+
+**The numbers:** 14,723 genes tested (base mean >= 10); median
+gene-wise alpha **0.0077**, with **9.4%** of estimates at or below
+zero -- impossible for a true alpha, and the visible signature of
+estimating variance from pairs. Two diagnostics changed the design.
+First, alpha estimates are right-skewed, so the trend uses a
+winsorised mean: in every expression bin the median sits about
+two-fold below it (base mean 1,000-3,000: median 0.0050, trend
+0.0088), and a median trend would have made every test
+anti-conservative. Second, weighting groups by mean^2 let one gene's
+tight, enormous lactating replicates hide its two-fold-variable
+virgin replicates (-log10p = 1,786); precision weights fixed that.
+The payoff comparison, lactating vs virgin luminal at raw p < 0.001:
+Poisson (alpha = 0) calls **10,031** genes, shrunk dispersion calls
+**7,132** -- that gap is the cost of pretending replicates vary only
+by counting noise. Gene-wise, trend-only and shrunk variants agree
+closely on |log2FC| > 1 counts (4,368 / 4,449 / 4,426), so the
+conclusion does not hinge on the shrinkage choice. No FDR yet, so
+nothing here is called a discovery; Benjamini-Hochberg, a volcano
+plot and a shuffled-label control are next. 37 unit tests pass
+across the rnaseq folder.
 
 ## Run it
 

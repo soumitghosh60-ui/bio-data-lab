@@ -138,11 +138,85 @@ identical genes plus one gene taking half of sample B's library —
 library scaling claims B was sequenced ~2x deeper, median-of-ratios
 correctly returns a factor ratio of 1.
 
+## Step 3 (Day 31): dispersion and a negative-binomial Wald test
+
+A fold change alone does not say whether a gene really changed. With
+two replicates per group, `dispersion_wald.py` attaches uncertainty
+using the negative-binomial model DESeq2/edgeR are built on:
+variance = mean + alpha * mean^2, where alpha (dispersion) measures
+how much more replicates vary than counting noise alone. A Poisson
+model sets alpha = 0 and, at counts in the thousands, calls almost
+everything significant.
+
+Alpha is estimated per gene by method of moments within each of the
+six groups (groups averaging under 10 normalised counts are skipped
+for that gene), combined across groups with precision weights, and
+shrunk toward a mean-expression trend. Two design choices were forced
+by diagnostics, and both are stated in the code:
+
+- **The trend is a winsorised mean, not the median.** With one degree
+  of freedom per group, alpha estimates are strongly right-skewed:
+  in every expression bin the median sits about two-fold below the
+  trend value (e.g. base mean 1,000-3,000: median 0.0050, trend
+  0.0088). A median trend would understate dispersion and make every
+  test anti-conservative.
+- **Groups are precision-weighted, not mean^2-weighted.** Weighting
+  by mean^2 lets a gene's highest-expression group dominate: an early
+  version gave -log10p = 1,786 for a gene whose virgin replicates
+  differed two-fold, because its lactating replicates were tight and
+  enormous. Equal weights would instead let a low-count group
+  dominate. Precision weights 1/(alpha_trend + 1/group_mean)^2 sit
+  between those failure modes.
+
+```bash
+python3 dispersion_wald.py                 # download if needed, then test
+python3 -m unittest test_dispersion_wald   # 18 unit tests (known answers)
+```
+
+### What the comparison found
+
+14,723 of 27,179 genes have base mean >= 10 and are tested. Gene-wise
+alpha: median 0.0077, and 9.4% of estimates land at or below zero --
+impossible for a true alpha, and exactly the noise that shrinkage
+toward the trend exists to absorb. The trend falls with expression
+(0.0408 at base mean 10-30, down to 0.0088 at 1,000-3,000) then rises
+again for the most highly expressed genes (0.0198 above 10,000),
+which are dominated by the milk-protein programme.
+
+Raw p-values only -- no FDR correction yet, so these counts compare
+methods, they are not discoveries:
+
+| Contrast | Method | p < 0.001 | \|log2FC\| > 1 and p < 0.001 |
+|---|---|---:|---:|
+| Luminal lactating vs virgin | Poisson (alpha = 0) | 10,031 | 4,649 |
+| | gene-wise alpha | 7,727 | 4,368 |
+| | trend-only alpha | 6,834 | 4,449 |
+| | shrunk alpha | 7,132 | 4,426 |
+| Basal lactating vs virgin | Poisson (alpha = 0) | 9,483 | 2,781 |
+| | gene-wise alpha | 6,144 | 2,486 |
+| | trend-only alpha | 4,944 | 2,608 |
+| | shrunk alpha | 5,214 | 2,551 |
+
+Poisson calls roughly 3,000-4,500 more genes than any
+negative-binomial variant: that gap is the price of pretending
+replicates vary only by counting noise. The three NB variants land
+close together on the |log2FC| > 1 counts, so the biological
+conclusion does not hinge on the shrinkage choice. The strongest
+luminal changes are enormous (Entrez 14663: log2FC +11.18; 12992:
++11.43) and their exact p-values are beyond meaningful ranking --
+the script caps the display at -log10p > 300 rather than printing a
+model-extrapolated tail as if it were evidence. Gene symbols are not
+in the counts file, so IDs are reported as-is; annotation comes with
+the reference comparison. Next step: Benjamini-Hochberg FDR, a
+volcano plot, and a shuffled-label control -- only then does a gene
+get called differentially expressed.
+
+
 ## Roadmap
 
 1. ~~Fetch + QC the count matrix~~ (Day 29)
 2. ~~Median-of-ratios normalisation, checked against library-size scaling~~ (Day 30)
-3. Dispersion estimation and a negative-binomial Wald test from scratch
+3. ~~Dispersion estimation and a negative-binomial Wald test from scratch~~ (Day 31)
 4. Benjamini–Hochberg FDR, volcano plot, and a shuffled-label control
 5. Compare against a reference implementation and write up the limits
 
